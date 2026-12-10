@@ -6,7 +6,7 @@ import (
 	"github.com/cloudflare/cloudflared/cmd/cloudflared/tunnel"
 	"github.com/cloudflare/cloudflared/kamisado/relay"
 	"github.com/rs/zerolog"
-	"io"
+
 	"net"
 	"regexp"
 	"strconv"
@@ -109,7 +109,7 @@ func (m *match) host(provider string) {
 			})
 		} else {
 			// Consume only registration messages. Invitation addresses stay out of device logs.
-			log := zerolog.New(io.Writer(&registration{ready: ready}))
+			log := zerolog.New(&registration{ready: ready})
 			err = tunnel.MobileQuickTunnel(ctx, "http://"+addr, &log)
 		}
 		if m.ctx.Err() == nil {

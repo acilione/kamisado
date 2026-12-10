@@ -24,7 +24,7 @@ jobs:
             os: ubuntu-latest
           # macOS WebKit uses the networking stack closest to Safari/iOS.
           - browser: webkit
-            os: macos-latest
+            os: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

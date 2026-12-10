@@ -7,6 +7,14 @@
         <key>CFBundleURLName</key><string>io.github.acilione.kamisado</string>
         <key>CFBundleURLSchemes</key><array><string>kamisado</string></array>
     </dict></array>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>127.0.0.1</key>
+            <dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+        </dict>
+    </dict>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Kamisado connects directly to your friend for multiplayer games on your network.</string>
 	<key>CFBundleDevelopmentRegion</key>

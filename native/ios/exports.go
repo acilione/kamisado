@@ -36,6 +36,9 @@ func GameOpen(assets, state *C.char) C.int {
 		select {
 		case run.events <- packet:
 		case <-run.match.ctx.Done():
+		default:
+			// Stop an overloaded match instead of blocking the UI or growing a queue.
+			run.match.cancel()
 		}
 	})
 	if err != nil {
@@ -57,12 +60,18 @@ func GameNext(handle C.int) *C.char {
 	if run == nil {
 		return nil
 	}
+	var batch []json.RawMessage
 	select {
 	case <-run.match.ctx.Done():
 		return nil
 	case packet := <-run.events:
-		return C.CString(string(packet))
+		batch = append(batch, packet)
 	}
+	for len(batch) < 32 && len(run.events) > 0 {
+		batch = append(batch, <-run.events)
+	}
+	data, _ := json.Marshal(batch)
+	return C.CString(string(data))
 }
 
 //export GameFree

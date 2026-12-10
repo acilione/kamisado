@@ -31,8 +31,13 @@ struct GameScreen: View {
     @AppStorage("provider") private var provider = 0
     @AppStorage("symbols") private var symbols = false
     @AppStorage("3d") private var perspective = false
-    @State private var expanded = false, relayOpen = false, rules = false, leaving = false
-    @State private var link = "", relay = "", resetCamera = 0
+    @State private var expanded = false
+    @State private var relayOpen = false
+    @State private var rules = false
+    @State private var leaving = false
+    @State private var link = ""
+    @State private var relay = ""
+    @State private var resetCamera = 0
     private let lengths = ["1","3","7","15"], seconds = ["0","60","180","300","600","1800"]
     private let sides = ["random","black","white"], starts = ["standard","fill","random"]
 

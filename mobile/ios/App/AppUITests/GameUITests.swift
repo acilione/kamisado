@@ -3,13 +3,11 @@ import XCTest
 final class GameUITests: XCTestCase {
     func testComputerMatchAndNativeBoard() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-side", "1", "-difficulty", "1", "-symbols", "NO", "-3d", "NO"]
         app.launch()
-        XCTAssertTrue(app.buttons["Start game"].waitForExistence(timeout: 20))
-        app.buttons["Match settings"].tap()
-        // The match runs entirely on-device, so choose the first move deterministically.
-        app.buttons["Your side"].tap()
-        app.buttons["Black"].tap()
-        app.buttons["Match settings"].tap()
+        let start = app.buttons["Start game"]
+        let enabled = NSPredicate(format: "exists == true AND enabled == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: start)], timeout: 30), .completed)
         app.buttons["Start game"].tap()
         let first = app.buttons["square-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 25))
@@ -19,9 +17,13 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(target.exists)
         target.tap()
         XCTAssertTrue(app.staticTexts["Your turn"].waitForExistence(timeout: 35))
-        app.switches["Symbols"].tap()
+        let symbols = app.switches["Symbols"]
+        if !symbols.isHittable { app.swipeUp() }
+        symbols.tap()
         app.switches["3D view"].tap()
-        app.buttons["Reset view"].tap()
+        let reset = app.buttons["Reset view"]
+        if !reset.isHittable { app.swipeUp() }
+        reset.tap()
         app.buttons["End game"].tap()
         app.buttons["Leave"].tap()
         XCTAssertTrue(app.buttons["Start game"].waitForExistence(timeout: 10))

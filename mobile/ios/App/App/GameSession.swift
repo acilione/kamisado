@@ -67,24 +67,29 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
             while let event = GameNext(id) {
                 let data = Data(bytes: event, count: strlen(event))
                 GameFree(event)
-                DispatchQueue.main.async { [weak self] in
+                DispatchQueue.main.sync { [weak self] in
                     guard let self = self, self.handle == id,
-                          let packet = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let kind = packet["kind"] as? String else { return }
-                    switch kind {
-                    case "engine":
-                        if let raw = packet["value"] as? String, let url = URL(string: raw) { self.load(url) }
-                    case "hosted":
-                        guard let address = packet["value"] as? String else { return }
-                        self.origin = address
-                        self.command(["action": "start", "settings": self.settings])
-                    case "failed": self.reset(packet["value"] as? String ?? "Could not start the invitation.")
-                    case "command":
-                        if let cmd = packet["value"] as? [String: Any] { self.command(cmd) }
-                    case "notice": self.note = packet["value"] as? String ?? ""
-                    default: break
+                          let packets = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return }
+                    for packet in packets {
+                        guard self.handle == id, let kind = packet["kind"] as? String else { break }
+                        switch kind {
+                        case "engine":
+                            if let raw = packet["value"] as? String, let url = URL(string: raw) { self.load(url) }
+                        case "hosted":
+                            guard let address = packet["value"] as? String else { return }
+                            self.origin = address
+                            self.command(["action": "start", "settings": self.settings])
+                        case "failed": self.reset(packet["value"] as? String ?? "Could not start the invitation.")
+                        case "command":
+                            if let cmd = packet["value"] as? [String: Any] { self.command(cmd) }
+                        case "notice": self.note = packet["value"] as? String ?? ""
+                        default: break
+                        }
                     }
                 }
+            }
+            DispatchQueue.main.async { [weak self] in
+                if self?.handle == id { self?.reset("The connection was interrupted. Start a new match.") }
             }
         }
     }
@@ -133,7 +138,7 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
     }
     func userContentController(_ controller: WKUserContentController, didReceive msg: WKScriptMessage) {
         guard msg.webView === runtime, msg.frameInfo.isMainFrame, let url = engineURL,
-              msg.frameInfo.request.url == url, msg.frameInfo.securityOrigin.host == "127.0.0.1",
+              msg.webView?.url == url, msg.frameInfo.securityOrigin.host == "127.0.0.1",
               msg.frameInfo.securityOrigin.port == url.port, msg.frameInfo.securityOrigin.protocol == "http",
               let raw = msg.body as? String, raw.utf8.count <= 262144,
               let packet = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
