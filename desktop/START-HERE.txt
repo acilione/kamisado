@@ -2,13 +2,11 @@ Kamisado
 
 Getting started
 
-There are no published releases or public installer downloads yet.
-Use a test build supplied by the maintainer, or build from source:
-https://github.com/acilione/kamisado#build-and-run-from-source
+Download the portable ZIP for your computer from the latest release:
+https://github.com/acilione/kamisado/releases/latest
 
-No Node.js, terminal, or development tools are needed to use the app.
-Choose the portable ZIP for your computer. The "Source code" archives
-are for developers. Desktop builds run without installation.
+Extract the entire ZIP into a local folder before you start the game.
+The desktop app includes its runtime.
 
 Open and play
 

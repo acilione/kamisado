@@ -108,7 +108,7 @@ npm run mobile:sync:release
 npm run release:android:signed
 ```
 
-In PowerShell, replace the Gradle command with `.\mobile\android\gradlew.bat -p mobile/android assembleRelease`. The result is `mobile/android/app/build/outputs/apk/release/app-release.apk`. The collection command copies it to `out/release/Android/Kamisado-1.0.0-Android.apk`, with installation instructions and checksums. Move any previous output elsewhere before collecting a new build.
+In PowerShell, replace the Gradle command with `.\mobile\android\gradlew.bat -p mobile/android assembleRelease`. The result is `mobile/android/app/build/outputs/apk/release/app-release.apk`. The collection command copies it to `out/release/Android/Kamisado-1.0.1-Android.apk`, with installation instructions and checksums. Move any previous output elsewhere before collecting a new build.
 
 Release builds use R8 code optimization, obfuscation and resource shrinking. The main JavaScript bundle, embedded AI worker, browser guest bundle and CSS are minified too. The private engine sends bounded messages to one Android JavaScript interface. Keep `mobile/android/app/build/outputs/mapping/release/mapping.txt` with each release so obfuscated crash traces can be decoded. Native tunnel binaries already have their Go debug information removed and remain identical between debug and release.
 

@@ -1,5 +1,20 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { MakerZIP } = require('@electron-forge/maker-zip');
+
+// cross-zip uses the removed recursive fs.rmdir on Windows. The system tar
+// writes ZIP directly and preserves the same archive layout as the other makers.
+class WindowsPortableZip extends MakerZIP {
+  async make({ dir, makeDir, packageJSON, targetArch, targetPlatform }) {
+    const archive = path.join(makeDir, 'zip', targetPlatform, targetArch,
+      `${path.basename(dir)}-${packageJSON.version}.zip`);
+    await this.ensureFile(archive);
+    await promisify(execFile)('tar.exe', ['-a', '-cf', archive, '-C', dir, '.'], { windowsHide: true });
+    return [archive];
+  }
+}
 
 module.exports = {
   packagerConfig: {
@@ -34,9 +49,10 @@ module.exports = {
   },
   rebuildConfig: {},
   makers: [
+    new WindowsPortableZip({}, ['win32']),
     {
       name: '@electron-forge/maker-zip',
-      platforms: ['darwin', 'win32', 'linux'],
+      platforms: ['darwin', 'linux'],
       config: {},
     },
   ],

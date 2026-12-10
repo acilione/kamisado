@@ -1,7 +1,7 @@
 {
   "name": "kamisado",
   "productName": "Kamisado",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Kamisado with ten-level classical AI, real-time multiplayer, sumo mechanics, and chess-style timers",
   "main": "dist/desktop/main.js",

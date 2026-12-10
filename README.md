@@ -216,7 +216,7 @@ npm run mobile:sync:release
 npm run release:android:signed
 ```
 
-The signed APK is `mobile/android/app/build/outputs/apk/release/app-release.apk`; the collected download is `out/release/Android/Kamisado-1.0.0-Android.apk`. Release builds minify JavaScript and CSS, optimize Android code, and remove unused Android resources. Without signing credentials, Gradle produces `app-release-unsigned.apk`, which must be signed before installation. The collector requires an empty output folder.
+The signed APK is `mobile/android/app/build/outputs/apk/release/app-release.apk`; the collected download is `out/release/Android/Kamisado-1.0.1-Android.apk`. Release builds minify JavaScript and CSS, optimize Android code, and remove unused Android resources. Without signing credentials, Gradle produces `app-release-unsigned.apk`, which must be signed before installation. The collector requires an empty output folder.
 
 ### iOS on macOS
 
