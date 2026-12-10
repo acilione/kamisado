@@ -2,7 +2,7 @@
 
 See the [README](../README.md) for an overview, [Development](development.md) for commands, and [Rules](rules.md) for game behavior.
 
-The host owns the match state. Every client sends actions and renders the resulting board. The Node server and mobile runtime import the same TypeScript rules, session controller and AI. Electron supplies the desktop shell. Android has a native Activity and Canvas board. iOS presents the web client using UIKit and WebKit.
+The host owns the match state. Every client sends actions and renders the resulting board. The Node server and mobile runtime import the same TypeScript rules, session controller and AI. Electron supplies the desktop shell. Android has a native Activity and Canvas board. iOS draws its board with Core Graphics and uses SwiftUI for menus and match controls.
 
 ## Interface design
 
@@ -31,7 +31,7 @@ src/
     realistic-art.ts      Shared palette, character markings, and SVG towers
     board-3d.ts            Three.js board, picking, camera, and resource disposal
     board-camera.ts        Responsive initial framing and reset view
-  mobile/                 Private Android engine, iOS web entry point, local host and AI worker
+  mobile/                 Shared native engine, standalone web entry point, local host and AI worker
   desktop/
     main.ts               Electron window, trusted IPC, startup, and shutdown
     preload.ts            Narrow API exposed to the launcher
@@ -113,7 +113,7 @@ Generation happens before each new human lobby when enabled. Shared metadata rec
 
 ## Mobile boundary
 
-Android keeps a private WebView for the shared match controller, AI worker and WebRTC implementation. Only its local engine document has a JavaScript interface. All visible controls and board cells belong to the native Activity. The engine publishes board snapshots and legal moves and accepts actions from the native controls. iOS loads the standalone web client from bundled resources under a private scheme.
+Android keeps a private WebView for the shared match controller, AI worker and WebRTC implementation. Only its local engine document has a JavaScript interface. All visible controls and board cells belong to the native Activity. The engine publishes board snapshots and legal moves and accepts actions from the native controls. iOS runs the same engine offscreen on a private loopback origin. GameSession accepts messages only from that engine’s main frame. GameBoard uses the same tower atlas as Android and exposes 64 VoiceOver elements. The legacy WebRTC screen uses its own bundled web client.
 
 `src/client/event-socket.ts` supplies the shared event/acknowledgement adapter for mobile host sockets and WebRTC guests. Desktop and browser clients continue to connect through Socket.IO. Mobile LAN links open in the system browser, outside the native bridge. See [Mobile](mobile.md) for the build pipeline and lifecycle limits.
 
@@ -155,4 +155,4 @@ Desktop reuses the HTTP/Socket.IO server. Its trusted launcher accepts tunnel re
 
 Android's `GameTunnel` binds to loopback and serves the guest bundle and a JSON long-poll transport. `native-engine.ts` maps guest frames to a dedicated local socket, confines requests to the shared room and keeps guest identities separate from the host. A bounded queue, an idle timeout and a simultaneous guest limit control resource use. Returning to the menu disposes of the engine, listener and connector together.
 
-The Android connector is built from pinned official Cloudflare source plus a small Go resolver adapter, and packaged in the APK's native library directory. On Android 10+, `AndroidDnsProxy` forwards DNS wire queries through the system resolver, preserving VPN/private DNS policy; it shuts down with the connector. Earlier Android versions can play offline or join in a browser. There is no runtime executable download, Termux dependency, or duplicated rules engine. The host must remain in the foreground; no continuous background service is installed. Native ngrok and iOS tunnel hosting are not included.
+The Android connector is built from pinned official Cloudflare source plus a small Go resolver adapter, and packaged in the APK's native library directory. On Android 10+, `AndroidDnsProxy` forwards DNS wire queries through the system resolver, preserving VPN/private DNS policy; it shuts down with the connector. Earlier Android versions can play offline or join in a browser. There is no runtime executable download, Termux dependency, or duplicated rules engine. The host must remain in the foreground; no continuous background service is installed. On iOS, a separate loopback listener serves the guest bundle. The app links the Go SSH and Cloudflare connectors as a static library and cancels them when the lobby or match closes. ngrok hosting is available on desktop.

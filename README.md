@@ -25,7 +25,7 @@ Desktop builds run without installation. Extract the whole ZIP and keep its file
 
 ## Mobile
 
-Android uses native controls and a Canvas board. It shares the TypeScript rules and all ten computer levels with the website. An Android host can send a tunnl.gg or Cloudflare invitation that opens in a friend's browser. iPhone uses the web board in a UIKit app and can host a WebRTC game. The mobile guide covers APK installation and Xcode signing. [Android and iPhone guide](docs/mobile.md)
+Android and iOS draw the board natively and use the same tower artwork, rules and ten computer opponents. On either phone, choose **Host game** to share a browser invitation through tunnl.gg or Cloudflare. The Android APK is available from Releases. For iPhone, the project includes an Xcode build and a simulator test on GitHub Actions. [Mobile guide](docs/mobile.md)
 
 ## Browser edition
 
@@ -220,13 +220,13 @@ The signed APK is `mobile/android/app/build/outputs/apk/release/app-release.apk`
 
 ### iOS on macOS
 
-Use a Mac with **Xcode 26 or newer** and its command-line tools. Build the shared assets and open the native project:
+For a local build, install **Xcode 26 or newer**, an iOS Simulator runtime, the repository’s Node.js version and Go 1.26 or newer on a Mac. From that toolchain’s terminal, run:
 
 ```sh
 npm run mobile:ios
 ```
 
-In Xcode, select the **App** scheme and a simulator or connected iPhone, then press **Run**. For a physical iPhone, choose your signing team under **Signing & Capabilities**. The project builds with UIKit and WebKit from the iOS SDK.
+In Xcode, select the **App** scheme and a simulator or connected iPhone, then press **Run**. For a physical iPhone, choose your signing team under **Signing & Capabilities**. The Xcode build links the bundled Go connectors. Node and Go must be on Xcode’s build path.
 
 For a terminal build, start one iOS simulator in Xcode, then run:
 
@@ -239,7 +239,7 @@ xcrun simctl install booted out/ios/Build/Products/Debug-iphonesimulator/App.app
 xcrun simctl launch booted io.github.acilione.kamisado
 ```
 
-The unsigned simulator build cannot be installed on an iPhone. Native iOS builds still need verification on a Mac; see the [iOS guide](docs/mobile.md#ios-build) for signing and distribution.
+On Windows or Linux, open **Actions → Mobile apps** on GitHub to see the simulator test. Installing on a physical iPhone requires Apple signing. [iOS build and signing](docs/mobile.md#ios-build)
 
 For tests, build troubleshooting, and the code layout, see [Development](docs/development.md) and [Code structure](docs/architecture.md).
 

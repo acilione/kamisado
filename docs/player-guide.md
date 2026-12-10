@@ -112,7 +112,7 @@ Only the host configures the account; invitations do not contain its token. To s
 
 Share invitations privately. Anyone holding one can try to join or watch. These services forward the connection and terminate HTTPS; they are not end-to-end-encrypted P2P connections. You do not need to run a permanent game server. [Cloudflare Quick Tunnel documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
-ngrok hosting is desktop-only. Android supports tunnl.gg and Cloudflare hosting; iPhones can join in Safari, while native iOS hosting retains the legacy P2P option.
+ngrok hosting is desktop-only. Android and iOS host through tunnl.gg or Cloudflare. Guests open the HTTPS link in their browser. The iPhone app also offers its legacy WebRTC setup.
 
 ### Over the Internet with P2P
 

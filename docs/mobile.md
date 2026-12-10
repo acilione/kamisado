@@ -1,6 +1,6 @@
 # Android and iPhone
 
-Android has native menus, dialogs, sharing, and a touch- and keyboard-accessible board. iPhone uses the web board in a small UIKit app. Both use the same rules, match controller and ten computer opponents as desktop.
+Android and iOS have native menus, system sharing, and a touch-accessible board with a label for each square in TalkBack and VoiceOver. Both use the same rules, match controller and ten computer opponents as desktop.
 
 ## Install and play
 
@@ -23,16 +23,16 @@ You can also join a desktop LAN game now by opening its invitation link in Safar
 ### Game modes
 
 - **Computer:** choose a difficulty and match settings, then press **Start game**. All ten levels work offline.
-- **Host game:** choose settings, then press **Create game & invite**. On Android, tunnl.gg opens the connection by default. Press **Share link**, send the invitation, then return to Kamisado. Your friend opens the link in a browser, without an account or app installation.
-- **Join game:** open the HTTPS invitation in your browser, or select **Join game** in the app and paste it there. Your host chooses the match settings. A `kamisado://join/` link opens the P2P join screen. Android also accepts a manual WebRTC offer and uses the system share sheet to return the reply. A host can include temporary relay access in a private app link. For an older relay-only invitation, use **Relay settings** to paste the provider’s ICE servers JSON.
+- **Host game:** choose settings, then press **Create game & invite**. On both platforms, tunnl.gg opens the connection by default. Press **Share link**, send the invitation, then return to Kamisado. Your friend opens the link in a browser, without an account or app installation.
+- **Join game:** open the HTTPS invitation in your browser, or select **Join game** in the app and paste it there. Your host chooses the match settings. A `kamisado://join/` link opens the P2P join screen. The native apps also accept a manual WebRTC offer and uses the system share sheet to return the reply. A host can include temporary relay access in a private app link. For an older relay-only invitation, use **Relay settings** to paste the provider’s ICE servers JSON.
 
-Cloudflare and tunnl.gg hosting require Android 10 or newer and are included for arm64 and x86_64 builds. tunnl.gg is selected by default under **Invitation service**; no account or credentials are needed. Its browser welcome page may appear before your friend joins. Older supported Android versions can still play offline and join in a browser. No Termux or router setup is needed. The host phone must remain awake with Kamisado in the foreground; locking it or switching away for an extended period can interrupt the game. There is no background service or permanent wake lock. Hosting keeps a connector and the game WebView running, so it uses more battery than joining; battery consumption has not been benchmarked. Keep brightness modest and use a charger for long games.
+Android hosting requires Android 10 or newer and is included for arm64 and x86_64 builds. iOS links both connectors into the app. tunnl.gg is selected by default under **Invitation service**; no account or credentials are needed. Its browser welcome page may appear before your friend joins. Older supported Android versions can still play offline and join in a browser. No Termux or router setup is needed. The host phone must remain awake with Kamisado in the foreground; locking it or switching away for an extended period can interrupt the game. There is no background service or permanent wake lock. Hosting keeps a connector and the game WebView running, so it uses more battery than joining; battery consumption has not been benchmarked. Keep brightness modest and use a charger for long games.
 
 The tunnel forwards traffic through the selected provider. tunnl.gg retains its address across reconnects; Cloudflare assigns a new address for each hosting session. Neither guarantees an uninterrupted match. The app closes the connector when you return to the main menu or close the app. Share invitations privately: anyone with the link can try to join or watch. The provider terminates HTTPS and can process the traffic.
 
 If a fresh invitation does not resolve, keep Kamisado open and ask your friend to retry the same link after a minute. If you selected Cloudflare, error **1033** means the connector has lost its connection; allow it to reconnect with the phone awake. If the error persists, return to the main menu and create a new invitation. Mobile hosting is experimental: it passed an on-device game test, but the connection also dropped during repeated testing.
 
-ngrok hosting remains desktop-only. iOS hosting still uses the existing P2P flow; an iPhone can join either tunnel service through Safari. No iOS native tunnel connector is included.
+On iPhone, **Host game → Legacy WebRTC setup** opens the earlier peer-to-peer interface for existing players. The usual **Create game & invite** button creates an HTTPS link. ngrok hosting is available on desktop.
 
 Tap a tower, then its destination. In 3D, drag to rotate and pinch to zoom. The view selector and **Symbols** switch are below the board. On Android, use **End game** or the system Back button to return to setup. Leaving an unfinished match asks for confirmation.
 
@@ -47,7 +47,7 @@ npm ci
 npm run mobile:sync
 ```
 
-`mobile:sync` builds the private Android engine, the public browser guest, and the standalone iOS web client. The Android Gradle project stages only the engine and guest directories. `npm run mobile:build` also produces a standalone web bundle in `out/mobile/` for browser tests.
+`mobile:sync` builds the shared mobile engine, browser guest, and legacy WebRTC interface. The Android Gradle project stages only the engine and guest directories. `npm run mobile:build` also produces a standalone web bundle in `out/mobile/` for browser tests.
 
 ### Android build
 
@@ -118,7 +118,7 @@ Run `npm run test:mobile:release` to exercise the minified game, including all t
 
 ### iOS build
 
-Use a Mac with Xcode 26 or newer and its command-line tools. The app uses the system UIKit and WebKit frameworks.
+Use Xcode 26 or newer with an installed iOS simulator runtime, Node from the repository’s .nvmrc and Go 1.26 or newer. Xcode’s build phase needs both node and go on PATH. The first build downloads and verifies the pinned cloudflared source. On Windows or Linux, the **Mobile apps** workflow runs the simulator on a GitHub-hosted Mac.
 
 ```sh
 npm run mobile:ios
@@ -134,7 +134,7 @@ xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App \
   -derivedDataPath out/ios CODE_SIGNING_ALLOWED=NO build
 ```
 
-This produces a simulator application, not an installer for a physical iPhone. Native iOS execution must be verified on a Mac and an iPhone before a release.
+To run the native gameplay test on a Mac, use `bash scripts/test-ios-simulator.sh` after syncing assets. For installation on a physical iPhone, select that device as the destination and enable signing.
 
 ## Code and maintenance
 
@@ -142,17 +142,18 @@ This produces a simulator application, not an installer for a physical iPhone. N
 | --- | --- |
 | `src/server/game.ts`, `sessions.ts` and `ai/` | Rules, turns, clocks, match progression and computer search. |
 | `src/mobile/local-host.ts`, `worker-runner.ts` | In-process match transport and offline search worker. |
-| `src/mobile/native-engine.ts` | Commands from the Android board, legal destinations, invitations and guest events. |
+| `src/mobile/native-engine.ts` | Commands from the two native boards, legal destinations, invitations and guest events. |
 | `mobile/android/app/src/main/java/io/github/acilione/kamisado/` | `MainActivity` builds the screens and owns their lifecycle. `BoardView` projects the board, handles touch and exposes squares to TalkBack. `GameTunnel` runs the connector and loopback HTTP bridge. |
-| `src/mobile/tunnel-guest.ts`, `src/client/http-socket.ts` | The web client and transport supplied to an Android host's guests. |
-| `public/`, `src/client/`, `src/mobile/main.ts` | Web interface, Three.js board and iOS adapter. |
-| `mobile/ios/App/App/SceneDelegate.swift` | Loads the bundled web client and handles system sharing, peer invitations and provider requests. |
+| `src/mobile/tunnel-guest.ts`, `src/client/http-socket.ts` | The web client and transport supplied to a mobile host’s guests. |
+| `public/`, `src/client/`, `src/mobile/main.ts` | Web interface, Three.js board and legacy iOS peer setup. |
+| `mobile/ios/App/App/` | `GameScreen` owns the native menu and match controls. `GameBoard` draws tiles and towers. `GameSession` exchanges messages with the local engine and handles invitations and app lifecycle. |
+| `native/ios/`, `scripts/build-ios-game.cjs` | The loopback listeners and in-process tunnel connectors linked into the iOS app. |
 | `scripts/build-mobile.cjs` | Bundles the engine, guests and iOS assets. |
 | `native/tunnl/`, `scripts/build-tunnl.cjs`, `scripts/build-android-tunnel.cjs` | Build the bundled tunnel executables. |
 
 The mobile transport clones messages so a renderer cannot accidentally change the authoritative board. P2P uses the same room restrictions, identity handling, and message limits as desktop. LAN invitations open in the browser; remote pages are not loaded into the app's native bridge.
 
-Android draws the same Three.js tower model as pre-rendered sprites on its native Canvas. Stonework and metallic rings share a compact image sheet. A separate sheet supplies the eight printed characters and promotion ranks, so they turn with the board. The sheets in `mobile/android/app/src/main/assets/towers/` ship with the source. After editing `src/client/tower-model.ts` or its markings, run `npx playwright install chromium` and `node scripts/generate-android-towers.cjs`, then rebuild the APK. Ordinary Android builds use the checked-in sheets.
+Both native boards draw sprites rendered from the Three.js tower model. Stonework and metallic rings share a compact image sheet. A separate sheet supplies the eight printed characters and promotion ranks, so they turn with the board. The sheets in `mobile/android/app/src/main/assets/towers/` ship with the source. After editing `src/client/tower-model.ts` or its markings, run `npx playwright install chromium` and `node scripts/generate-android-towers.cjs`, then sync and rebuild the mobile apps. Ordinary builds use the checked-in sheets.
 
 Icons come from `mobile/icon.svg`. After editing it, run `node scripts/generate-mobile-icons.cjs` with Playwright Chromium installed. Commit the generated native artwork along with the SVG. Generated web assets, Gradle outputs, and signing credentials are ignored by Git.
 
@@ -172,7 +173,7 @@ MOBILE_BROWSER=webkit node tests/browser/test_mobile.cjs
 
 In PowerShell, set `$env:MOBILE_BROWSER = 'webkit'` before running the Node command. Browser WebKit tests exercise the web code; they do not replace native iPhone testing.
 
-The **Mobile apps** workflow builds an Android debug APK and an optimized unsigned release APK, compiles an unsigned iOS simulator app, and runs both debug and minified mobile browser tests. Its Android artifacts can be downloaded from the completed Actions run for 14 days. `Kamisado-Android-test` contains an installable development-signed APK; `Kamisado-Android-release-unsigned` contains the unsigned release APK and R8 mapping file. These builds do not publish to an app store or use your private release key.
+The **Mobile apps** workflow builds an Android debug APK and an optimized unsigned release APK, plays a computer match in the iPhone simulator, and runs both debug and minified mobile browser tests. Its Android artifacts can be downloaded from the completed Actions run for 14 days. `Kamisado-Android-test` contains an installable development-signed APK; `Kamisado-Android-release-unsigned` contains the unsigned release APK and R8 mapping file. These builds do not publish to an app store or use your private release key.
 
 Install a debug or signed release APK on a test phone or emulator, enable USB debugging, and unlock it. From the main menu, run the following command.
 
