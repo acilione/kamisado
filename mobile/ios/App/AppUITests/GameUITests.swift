@@ -4,7 +4,7 @@ final class GameUITests: XCTestCase {
     func testComputerMatchAndNativeBoard() throws {
         let app = XCUIApplication()
         continueAfterFailure = false
-        app.launchArguments = ["-side", "1", "-difficulty", "1", "-symbols", "NO", "-3d", "NO"]
+        app.launchArguments = ["-side", "1", "-difficulty", "1"]
         app.launch()
         let start = app.buttons["Start game"]
         let enabled = NSPredicate(format: "exists == true AND enabled == true")
@@ -18,11 +18,16 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(target.exists)
         target.tap()
         XCTAssertTrue(app.staticTexts["Your turn"].waitForExistence(timeout: 35))
-        let symbols = app.switches["Symbols"]
-        if !symbols.isHittable { app.swipeUp() }
-        symbols.tap()
-        app.switches["3D view"].tap()
+        for label in ["Symbols", "3D view"] {
+            let toggle = app.switches[label]
+            if !toggle.isHittable { app.swipeUp() }
+            if toggle.value as? String != "1" {
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+            }
+            XCTAssertEqual(toggle.value as? String, "1", label)
+        }
         let reset = app.buttons["Reset view"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
         if !reset.isHittable { app.swipeUp() }
         reset.tap()
         app.buttons["End game"].tap()
