@@ -103,5 +103,9 @@ test('packaged ZIP includes a quickstart beside the executable and only portable
   await forge.hooks.postPackage(forge, { outputPaths: [files.application], platform: 'linux', arch: 'x64' });
   assert.equal(await fs.readFile(path.join(files.application, 'START-HERE.txt'), 'utf8'),
     await fs.readFile(path.join(__dirname, '../../desktop/START-HERE.txt'), 'utf8'));
-  assert.deepEqual(forge.makers.map(maker => maker.name), ['@electron-forge/maker-zip']);
+  for (const platform of ['win32', 'linux', 'darwin']) {
+    const enabled = forge.makers.filter(maker => maker.platforms.includes(platform));
+    assert.deepEqual(enabled.map(maker => maker.name),
+      [platform === 'win32' ? 'zip' : '@electron-forge/maker-zip'], platform);
+  }
 });
