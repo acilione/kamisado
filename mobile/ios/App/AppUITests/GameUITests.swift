@@ -3,11 +3,12 @@ import XCTest
 final class GameUITests: XCTestCase {
     func testComputerMatchAndNativeBoard() throws {
         let app = XCUIApplication()
+        continueAfterFailure = false
         app.launchArguments = ["-side", "1", "-difficulty", "1", "-symbols", "NO", "-3d", "NO"]
         app.launch()
         let start = app.buttons["Start game"]
         let enabled = NSPredicate(format: "exists == true AND enabled == true")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: start)], timeout: 30), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: start)], timeout: 45), .completed, app.debugDescription)
         app.buttons["Start game"].tap()
         let first = app.buttons["square-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 25))

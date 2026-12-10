@@ -66,7 +66,8 @@ function listen(socket: P2pSocketAdapter) {
     socket.on('gameEnded', data => send('notice', data.reason.replaceAll('_', ' ')));
 }
 listen(owner);
-owner.on('connect', () => send('ready', { squares: BOARD_COLORS, palette: REALISTIC_COLORS, symbols: COLOR_CHARACTER_PATHS, levels: AI_LEVELS.map(p => p.name) }));
+function ready() { send('ready', { squares: BOARD_COLORS, palette: REALISTIC_COLORS, symbols: COLOR_CHARACTER_PATHS, levels: AI_LEVELS.map(p => p.name) }); }
+owner.on('connect', ready);
 
 function bridge(cmd: NativeCommand) {
     if (cmd.action === 'connect') {
@@ -137,6 +138,7 @@ async function join(value: string, relayJson?: string) {
 
 async function command(cmd: NativeCommand) {
     switch (cmd.action) {
+        case 'ready': if (owner.connected) ready(); break;
         case 'start': owner.emit('createGame', { ...cmd.settings, playerId }, joined); break;
         case 'invite': {
             const link = normalizeGameInvitation(cmd.value + '/game/' + room);

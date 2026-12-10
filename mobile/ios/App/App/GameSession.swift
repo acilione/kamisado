@@ -55,7 +55,7 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
         stop()
         art = nil; board = nil; invitation = nil; busy = false; sheet = nil
         origin = ""; deadline = nil; waitingForInvite = false; incoming = nil; reply = nil
-        note = message
+        note = message.isEmpty ? "Loading the game…" : message
         guard let assets = Bundle.main.resourceURL?.appendingPathComponent("public"),
               let state = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             note = "Game files unavailable."; return
@@ -99,6 +99,18 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "nativeGame")
+        // A loopback origin can lack randomUUID on older WebKit even when getRandomValues is available.
+        let bootstrap = """
+        if (!crypto.randomUUID) {
+            crypto.randomUUID = () => {
+                const b = crypto.getRandomValues(new Uint8Array(16));
+                b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+                const hex = Array.from(b, n => n.toString(16).padStart(2, '0')).join('');
+                return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+            };
+        }
+        """
+        config.userContentController.addUserScript(WKUserScript(source: bootstrap, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         runtime = view
         view.navigationDelegate = self
@@ -119,8 +131,18 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(webView === runtime && action.targetFrame?.isMainFrame == true &&
+        decisionHandler(webView === runtime && action.targetFrame?.isMainFrame != false &&
                         action.request.url == engineURL ? .allow : .cancel)
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === runtime, let url = engineURL, webView.url == url else { return }
+        // The script may publish its first snapshot before WebKit commits the main frame.
+        webView.callAsyncJavaScript("if (!window.gameCommand) throw Error('engine'); window.gameCommand({action:'ready'})",
+                                    arguments: [:], in: nil, in: .page) { [weak self, weak webView] result in
+            if case .failure = result, let self = self, let webView = webView, self.runtime === webView {
+                self.note = "Could not initialize the bundled game engine."
+            }
+        }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if webView === runtime { reset("The game engine closed. Start a new match.") }
@@ -138,8 +160,7 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
     }
     func userContentController(_ controller: WKUserContentController, didReceive msg: WKScriptMessage) {
         guard msg.webView === runtime, msg.frameInfo.isMainFrame, let url = engineURL,
-              msg.webView?.url == url, msg.frameInfo.securityOrigin.host == "127.0.0.1",
-              msg.frameInfo.securityOrigin.port == url.port, msg.frameInfo.securityOrigin.protocol == "http",
+              msg.frameInfo.request.url == url || msg.webView?.url == url,
               let raw = msg.body as? String, raw.utf8.count <= 262144,
               let packet = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
               let kind = packet["kind"] as? String else { return }
@@ -151,7 +172,10 @@ final class GameSession: NSObject, ObservableObject, WKNavigationDelegate, WKScr
         }
         switch kind {
         case "ready":
+            guard art == nil else { return }
             art = decode(GameArt.self)
+            if art == nil { note = "Could not read the bundled board artwork."; return }
+            if note == "Loading the game…" { note = "" }
             if suspended { suspend(true) }
             if let url = pending { pending = nil; mode = .join; join(url.absoluteString, relay: "") }
         case "board":
