@@ -6,6 +6,7 @@ declare global {
 
     interface Window {
         webkit?: { messageHandlers: {
+            nativeGame?: { postMessage(packet: string): void };
             turnProvider?: { postMessage: import('../shared/turn-provider.js').ProviderHttp };
             device?: { postMessage(message: { action: string; url: string }): void };
         } };

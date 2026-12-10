@@ -1,11 +1,9 @@
 // Build the official Cloudflare source for Android; no Termux or runtime executable downloads.
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
+const { cloudflaredSource, version } = require('./cloudflared-source.cjs');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
-const version = '2026.10.0';
-const sourceHash = '60203c146da07015fda8b1c583939828913f1310d63716666124a89c0f86bd8c';
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: 'inherit', windowsHide: true, ...options });
@@ -17,17 +15,7 @@ async function main() {
   const ndk = process.env.ANDROID_NDK_HOME;
   if (!ndk) throw new Error('Set ANDROID_NDK_HOME to an Android NDK installation (26.1 or newer). Go 1.26 or newer must be on PATH.');
   const cache = path.resolve(process.env.KAMISADO_TUNNEL_BUILD_DIR || path.join(root, 'out/android-tunnel'));
-  await fs.mkdir(cache, { recursive: true });
-  const archive = path.join(cache, `cloudflared-${version}.tar.gz`);
-  let data = await fs.readFile(archive).catch(() => null);
-  if (!data || createHash('sha256').update(data).digest('hex') !== sourceHash) {
-    const response = await fetch(`https://github.com/cloudflare/cloudflared/archive/refs/tags/${version}.tar.gz`, { signal: AbortSignal.timeout(120000) });
-    if (!response.ok) throw new Error('Could not download Cloudflare source.');
-    data = Buffer.from(await response.arrayBuffer());
-    if (createHash('sha256').update(data).digest('hex') !== sourceHash) throw new Error('Cloudflare source verification failed.');
-    await fs.writeFile(archive, data);
-  }
-  await run('tar', ['-xzf', archive, '-C', cache]);
+  await cloudflaredSource(cache);
   await fs.copyFile(path.join(__dirname, 'android-cloudflared-dns.go'),
     path.join(cache, `cloudflared-${version}/cmd/cloudflared/kamisado_android_dns.go`));
   const host = process.platform === 'win32' ? 'windows-x86_64' : process.platform === 'darwin' ? 'darwin-x86_64' : 'linux-x86_64';

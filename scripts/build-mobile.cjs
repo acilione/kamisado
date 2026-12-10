@@ -8,7 +8,7 @@ const webOnly = process.argv.includes('--web');
 const destination = path.join(root, webOnly ? 'out/web' : 'out/mobile');
 fs.rmSync(destination, { recursive: true, force: true });
 fs.mkdirSync(destination, { recursive: true });
-// Build the standalone web client used by iOS and the browser tests.
+// Build the standalone web client used by the website and browser tests.
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8').replace(/\r\n/g, '\n')
   .replace('    <script src="/socket.io/socket.io.js"></script>\n', '')
   .replace('    <script src="/runtime-config.js"></script>\n', '')
@@ -40,9 +40,12 @@ fs.mkdirSync(runtime, { recursive: true });
 fs.cpSync(path.join(root, 'public/licenses'), path.join(runtime, 'licenses'), { recursive: true });
 esbuild.buildSync({ ...common, entryPoints: ['src/mobile/native-engine.ts'], outfile: path.join(runtime, 'engine.js'),
   define: { KAMISADO_AI_WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text) } });
-fs.writeFileSync(path.join(runtime, 'index.html'), '<!doctype html><meta charset="utf-8"><script defer src="/engine.js"></script>');
+fs.writeFileSync(path.join(runtime, 'index.html'), '<!doctype html><meta charset="utf-8"><script defer src="engine.js"></script>');
 if (process.argv.includes('--sync')) {
   const iosAssets = path.join(root, 'mobile/ios/App/App/public');
   fs.rmSync(iosAssets, { recursive: true, force: true });
-  fs.cpSync(destination, iosAssets, { recursive: true });
+  fs.cpSync(destination, path.join(iosAssets, 'legacy'), { recursive: true });
+  fs.cpSync(runtime, path.join(iosAssets, 'engine'), { recursive: true });
+  fs.cpSync(guestRoot, path.join(iosAssets, 'tunnel'), { recursive: true });
+  fs.cpSync(path.join(root, 'mobile/android/app/src/main/assets/towers'), path.join(iosAssets, 'towers'), { recursive: true });
 }

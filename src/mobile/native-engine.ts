@@ -1,5 +1,5 @@
 // A private, off-screen runtime shares the web game's rules, worker AI and wire protocol.
-// Android owns every visible control, the board, accessibility, gestures and navigation.
+// Android and iOS own every visible control, the board, accessibility, gestures and navigation.
 import { createLocalHost } from './local-host.js';
 import { P2pTransport, type P2pSocketAdapter } from '../client/p2p-transport.js';
 import { AutomaticPeer, parseAutomaticInvitation } from '../client/automatic-peer.js';
@@ -19,7 +19,11 @@ interface NativeCommand {
     relayJson?: string; suspended: boolean; session: string; frame: { kind: string; event: string; data: any; id?: number };
 }
 declare const AndroidGame: { publish(json: string): void };
-const send = (kind: string, value: unknown) => AndroidGame.publish(JSON.stringify({ kind, value }));
+function send(kind: string, value: unknown) {
+    const packet = JSON.stringify({ kind, value });
+    if (typeof AndroidGame !== 'undefined') AndroidGame.publish(packet);
+    else window.webkit?.messageHandlers.nativeGame?.postMessage(packet);
+}
 const host = createLocalHost();
 window.__KAMISADO_SOCKET_FACTORY__ = host.connect;
 const owner = host.connect();
