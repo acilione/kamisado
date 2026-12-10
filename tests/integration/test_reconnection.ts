@@ -17,6 +17,17 @@ console.log('=== Session Management & Reconnection Tests ===\n');
 
 async function runTests(): Promise<void> {
 
+    await test('One connection can own only one active room', async () => {
+        const client = createClient();
+        try {
+            const owner = crypto.randomUUID();
+            const room = await createGame(client, owner);
+            const second = await createGame(client, crypto.randomUUID()).then(() => true, () => false);
+            assert(!second, 'Second room should be rejected');
+            assert((await checkSession(client, owner)).gameId === room.gameId, 'Original seat should survive');
+        } finally { client.close(); }
+    });
+
     // --- From test_dual_tab.js ---
 
     console.log('\n--- Session Takeover ---\n');
@@ -159,6 +170,7 @@ async function runTests(): Promise<void> {
                 const data = await disconnectPromise;
                 assert(data !== null, 'Should receive playerDisconnected event');
                 assert(data.timeoutSeconds > 0, 'Should have timeout seconds');
+                assert(data.color === 'white' && !('playerId' in data), 'Disconnect events only identify the seat by color');
             } finally {
                 client2.close();
             }

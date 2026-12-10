@@ -95,16 +95,16 @@
         </details>
         <!-- Menu Screen -->
         <div id="menu-screen" data-play-mode="computer">
-            <h1>Kamisado</h1>
-            <p class="tagline">Color decides your next move.</p>
+            <h1 class="wordmark">Kamisado</h1>
+            <p class="tagline">Reach the opposite edge. Your landing square chooses the next tower.</p>
             <nav id="play-mode-picker" aria-label="Choose how to play">
-                <button type="button" data-play-mode="computer" aria-pressed="true"><strong>Computer</strong><small>Practice at your pace</small></button>
+                <button type="button" data-play-mode="computer" aria-pressed="true"><strong>Computer</strong><small>Solo match</small></button>
                 <button type="button" data-play-mode="host" aria-pressed="false"><strong>Host game</strong><small>Invite a friend</small></button>
                 <button type="button" data-play-mode="join" aria-pressed="false"><strong>Join game</strong><small>Use an invitation</small></button>
             </nav>
             <div class="menu-intro">
                 <h2 id="play-mode-title">Play the computer</h2>
-                <p id="play-mode-description">Choose a difficulty, set up your match, and play.</p>
+                <p id="play-mode-description">Choose your opponent’s strength.</p>
             </div>
             <div id="create-game-options" class="menu-group">
                 <h3 class="sr-only">Game settings</h3>
@@ -277,57 +277,84 @@
 
         <!-- Game Screen -->
         <div id="game-screen" class="hidden">
-            <div id="status-bar">
-                <div id="turn-indicator" aria-live="polite" aria-atomic="true">Waiting...</div>
-                <div id="message"></div>
-                <div id="computer-status" class="hidden" role="status" aria-live="polite"></div>
-            </div>
-            <details id="invite-panel" class="hidden">
-                <summary id="invite-title">Invite a friend</summary>
-                <div class="invite-content">
-                    <div class="invite-copy">
-                        <p id="invite-help">Send the link or scan the code on another device. Your friend plays in their browser.</p>
-                        <label for="share-link">Invitation link</label>
-                        <div class="invite-link-row">
-                            <input id="share-link" type="text" readonly spellcheck="false" autocomplete="off" aria-describedby="share-feedback">
-                            <button id="share-btn" type="button">Copy link</button>
-                        </div>
-                        <p id="share-feedback" role="status" aria-live="polite"></p>
+            <header class="match-heading">
+                <h1 class="wordmark">Kamisado</h1>
+                <span id="match-kind"></span>
+            </header>
+            <div class="match-layout">
+                <section class="match-info" aria-label="Match status">
+                    <div id="status-bar">
+                        <div id="turn-indicator" aria-live="polite" aria-atomic="true">Waiting…</div>
                     </div>
-                    <canvas id="share-qr" width="160" height="160" role="img" aria-label="Scan this code to open the invitation link"></canvas>
+                    <div id="match-score" aria-label="Match score" role="group">
+                        <div class="score-caption" id="match-round"></div>
+                        <div class="score-seat" data-side="black">
+                            <span class="seat-name">Black<small class="seat-owner"></small></span>
+                            <strong id="score-black">0</strong>
+                        </div>
+                        <div class="score-seat" data-side="white">
+                            <span class="seat-name">White<small class="seat-owner"></small></span>
+                            <strong id="score-white">0</strong>
+                        </div>
+                        <div id="timer-container" class="hidden">
+                            <span><span class="sr-only">Black clock </span><span id="timer-black"></span></span>
+                            <span><span class="sr-only">White clock </span><span id="timer-white"></span></span>
+                        </div>
+                    </div>
+                    <div id="computer-status" class="hidden" role="status" aria-live="polite"></div>
+                </section>
+                <div class="board-stage">
+                    <div id="board-container">
+                        <div id="board" aria-label="Game board"></div>
+                        <div id="board-3d" class="hidden"></div>
+                    </div>
+                    <div id="message" role="status" aria-live="polite"></div>
                 </div>
-            </details>
-            <div id="board-container">
-                <div id="board" aria-label="Game board"></div>
-                <div id="board-3d" class="hidden"></div>
-            </div>
-            <div id="camera-controls" class="hidden">
-                <span>Drag to rotate &middot; Scroll or pinch to zoom</span>
-                <button id="reset-camera" type="button">Reset view</button>
-            </div>
-            <p id="view-notice" role="status"></p>
-            <div id="board-options" aria-label="Board display options">
-                <div class="board-toolbar">
-                    <label class="board-view-label" for="game-board-view">
-                        View
-                        <select id="game-board-view" class="board-view-select">
-                            <option value="realistic-2d">Realistic 2D</option>
-                            <option value="realistic-3d">Realistic 3D</option>
-                        </select>
-                    </label>
-                    <label class="symbol-toggle" for="game-symbol-mode">
-                        Symbols
-                        <input type="checkbox" id="game-symbol-mode" class="symbol-mode-toggle" role="switch" aria-label="Symbol mode (color-blind friendly)">
-                    </label>
+                <div class="match-tools">
+                    <div id="board-options" aria-label="Board display options">
+                        <div class="board-toolbar">
+                            <label class="board-view-label" for="game-board-view">
+                                Board view
+                                <select id="game-board-view" class="board-view-select">
+                                    <option value="realistic-2d">Realistic 2D</option>
+                                    <option value="realistic-3d">Realistic 3D</option>
+                                </select>
+                            </label>
+                            <label class="symbol-toggle" for="game-symbol-mode">
+                                Symbols
+                                <input type="checkbox" id="game-symbol-mode" class="symbol-mode-toggle" role="switch" aria-label="Symbol mode (color-blind friendly)">
+                            </label>
+                        </div>
+                        <details id="symbol-key" class="hidden">
+                            <summary>Symbol key</summary>
+                            <p id="symbol-key-help">Match the printed character on a square to the same character on a tower.</p>
+                            <ul id="symbol-legend" aria-label="Color and symbol key"></ul>
+                        </details>
+                    </div>
+                    <div id="camera-controls" class="hidden">
+                        <span>Drag to rotate &middot; Scroll or pinch to zoom</span>
+                        <button id="reset-camera" type="button">Reset view</button>
+                    </div>
+                    <p id="view-notice" role="status"></p>
+                    <details id="invite-panel" class="hidden">
+                        <summary id="invite-title">Invite a friend</summary>
+                        <div class="invite-content">
+                            <div class="invite-copy">
+                                <p id="invite-help">Send the link or scan the code on another device. Your friend plays in their browser.</p>
+                                <label for="share-link">Invitation link</label>
+                                <div class="invite-link-row">
+                                    <input id="share-link" type="text" readonly spellcheck="false" autocomplete="off" aria-describedby="share-feedback">
+                                    <button id="share-btn" type="button">Copy link</button>
+                                </div>
+                                <p id="share-feedback" role="status" aria-live="polite"></p>
+                            </div>
+                            <canvas id="share-qr" width="160" height="160" role="img" aria-label="Scan this code to open the invitation link"></canvas>
+                        </div>
+                    </details>
+                    <div id="computer-controls" class="hidden">
+                        <button id="leave-computer-btn" type="button">End game</button>
+                    </div>
                 </div>
-                <details id="symbol-key" class="hidden">
-                    <summary>Symbol key</summary>
-                    <p id="symbol-key-help">Match the printed character on a square to the same character on a tower.</p>
-                    <ul id="symbol-legend" aria-label="Color and symbol key"></ul>
-                </details>
-            </div>
-            <div id="computer-controls" class="hidden">
-                <button id="leave-computer-btn" type="button">End game</button>
             </div>
         </div>
     </div>

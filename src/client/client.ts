@@ -1,3 +1,4 @@
+import { createPosition, legalMoves } from '../server/ai/position.js';
 import type { GameState, PlayerColor } from '../shared/types.js';
 import { BOARD_COLORS, STANDARD_LAYOUT } from '../shared/constants.js';
 import { AI_LEVELS, isAiLevel } from '../shared/ai-levels.js';
@@ -9,6 +10,7 @@ import { connectGameSocket } from './transport.js';
 import { PeerPanel } from './peer-panel.js';
 import { normalizePeerInvitation } from '../shared/peer-invitation.js';
 import { installTunnelPanel } from './tunnel-panel.js';
+import { desktopOrigin, inDesktopShell } from './desktop-shell.js';
 import { installMainMenu } from './main-menu.js';
 
 const requestedPeerMode = new URLSearchParams(window.location.search).get('peer');
@@ -41,6 +43,7 @@ const screens = {
 const boardEl = document.getElementById('board')!;
 const turnIndicatorEl = document.getElementById('turn-indicator')!;
 const messageEl = document.getElementById('message')!;
+const sideName = (side: PlayerColor): string => side === 'black' ? 'Black' : 'White';
 const opponentSelect = document.getElementById('opponent') as HTMLSelectElement;
 const aiLevelSelect = document.getElementById('ai-level') as HTMLSelectElement;
 const leaveComputerBtn = document.getElementById('leave-computer-btn') as HTMLButtonElement;
@@ -176,8 +179,8 @@ function applySymbolMode(): void {
 function getGameIdFromUrl(): string | null {
     if (peer?.role === 'guest') return peer.transport.gameId;
     const path = window.location.pathname;
-    const match = path.match(/^\/game\/([a-zA-Z0-9]+)$/);
-    return match ? match[1] : null;
+    const match = path.match(/^\/game\/([a-f0-9]{12})\/?$/i);
+    return match ? match[1].toLowerCase() : null;
 }
 
 function sessionUrl(path: string): string {
@@ -189,8 +192,8 @@ function sessionUrl(path: string): string {
     if (window.__KAMISADO_MOBILE__) {
         const url = new URL(path, window.location.href);
         if (peer) url.searchParams.set('peer', peer.role);
-        // Keep Capacitor on its bundled entry page. Game IDs are in memory.
-        return '/' + url.search;
+        // The bundled page can also run below a static site's subdirectory.
+        return location.pathname + url.search;
     }
     if (!peer) return path;
     const url = new URL(path, window.location.origin);
@@ -300,7 +303,7 @@ document.getElementById('join-peer-btn')!.addEventListener('click', () => {
         if (value && /^https?:/.test(value)) { openInvitation(normalizeGameInvitation(value)); return; }
         const code = value ? normalizePeerInvitation(value) : undefined;
         if (window.__KAMISADO_JOIN_PEER__) window.__KAMISADO_JOIN_PEER__(code);
-        else if (window.parent !== window) window.parent.postMessage({ type: 'kamisado:join-peer', invitation: code }, '*');
+        else if (inDesktopShell()) window.parent.postMessage({ type: 'kamisado:join-peer', invitation: code }, desktopOrigin);
         else window.location.assign('/?peer=guest' + (code ? '#' + code : ''));
     } catch (error) { alert(error instanceof Error ? error.message : 'Invalid invitation.'); }
 });
@@ -324,7 +327,7 @@ if (peer?.role === 'guest' && window.location.hash) {
 let invitationRequest = 0;
 function openInvitation(url: string): void {
     if (window.__KAMISADO_OPEN_LAN__) { window.__KAMISADO_OPEN_LAN__(url); return; }
-    if (window.parent === window) {
+    if (!inDesktopShell()) {
         window.location.assign(url);
         return;
     }
@@ -332,7 +335,7 @@ function openInvitation(url: string): void {
     // embedded game keeps its local-only navigation and receives no native API.
     const requestId = ++invitationRequest;
     const listener = (event: MessageEvent) => {
-        if (event.source !== window.parent || event.data?.type !== 'kamisado:join-result' || event.data.requestId !== requestId) return;
+        if (event.origin !== desktopOrigin || event.source !== window.parent || event.data?.type !== 'kamisado:join-result' || event.data.requestId !== requestId) return;
         clearTimeout(timeout);
         window.removeEventListener('message', listener);
         if (!event.data.success) alert(event.data.message || 'Could not open the invitation.');
@@ -342,7 +345,7 @@ function openInvitation(url: string): void {
         alert('Open this invitation in your web browser to join your friend.');
     }, 5000);
     window.addEventListener('message', listener);
-    window.parent.postMessage({ type: 'kamisado:join-invitation', url, requestId }, '*');
+    window.parent.postMessage({ type: 'kamisado:join-invitation', url, requestId }, desktopOrigin);
 }
 
 document.getElementById('join-btn')!.addEventListener('click', () => {
@@ -379,8 +382,8 @@ document.getElementById('tutorial-toggle')!.addEventListener('click', () => {
 function getPlayerId(): string {
     let id: string | null = null;
     try { id = localStorage.getItem('kamisado_playerId'); } catch { /* Use a session-only ID. */ }
-    if (!id) {
-        id = Math.random().toString(36).substring(2) + Date.now().toString(36);
+    if (!id || !/^[0-9a-f]{64}$/.test(id)) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
         try { localStorage.setItem('kamisado_playerId', id); } catch { /* Storage is optional. */ }
     }
     return id;
@@ -407,7 +410,7 @@ function currentJoinResponse(): (response: JoinResponse) => void {
 }
 
 function returnToMenu(): void {
-    if (window.parent !== window) window.parent.postMessage({ type: 'kamisado:session', active: false }, '*');
+    if (inDesktopShell()) window.parent.postMessage({ type: 'kamisado:session', active: false }, desktopOrigin);
     opponentSelect.value = 'human';
     gameId = null;
     gameState = null;
@@ -423,7 +426,7 @@ function returnToMenu(): void {
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
     if (chessClockInterval) { clearInterval(chessClockInterval); chessClockInterval = null; }
     timerEndTime = null;
-    document.getElementById('timer-container')?.remove();
+    document.getElementById('timer-container')!.classList.add('hidden');
     messageEl.textContent = '';
     window.history.replaceState({}, '', sessionUrl(opponentSelect.value === 'computer' ? '/?opponent=computer' : '/'));
     refreshConnectionState();
@@ -469,16 +472,8 @@ function handleJoinResponse(response: JoinResponse): void {
         renderBoard();
         updateUI();
 
-        if (isSpectator) {
-            messageEl.textContent = 'Spectating — watch only';
-            messageEl.style.color = '#ffa500';
-        } else if (response.active && gameState!.roundState !== 'waiting_start') {
-            messageEl.textContent = `Session restored. You are ${playerColor!.toUpperCase()}.`;
-            messageEl.style.color = 'white';
-        } else {
-            messageEl.textContent = `You are ${playerColor!.toUpperCase()}.`;
-            messageEl.style.color = 'white';
-        }
+        messageEl.textContent = response.active && gameState.roundState !== 'waiting_start'
+            ? 'Session restored.' : '';
 
         // Update browser URL for direct links
         if (window.location.pathname !== `/game/${gameId}`) {
@@ -532,8 +527,8 @@ function handleOpponentDisconnect(timeoutSeconds: number): void {
     }, 1000);
 }
 
-socket.on('playerDisconnected', ({ timeoutSeconds, playerId: disconnectedPid }) => {
-    if (disconnectedPid === playerId) return;
+socket.on('playerDisconnected', ({ timeoutSeconds, color }) => {
+    if (color === playerColor) return;
     if (isSpectator) {
         messageEl.textContent = `A player disconnected. Waiting ${timeoutSeconds}s for reconnection...`;
         messageEl.style.color = 'orange';
@@ -543,7 +538,7 @@ socket.on('playerDisconnected', ({ timeoutSeconds, playerId: disconnectedPid }) 
 });
 
 socket.on('playerReconnected', (data) => {
-    if (data && data.playerId === playerId) return;
+    if (data && data.color === playerColor) return;
 
     if (disconnectInterval) clearInterval(disconnectInterval);
     messageEl.textContent = isSpectator ? 'Player reconnected. Game resumed.' : 'Opponent reconnected! Resuming.';
@@ -592,6 +587,8 @@ socket.on('sessionTakenOver', () => {
 socket.on('gameStateUpdate', (newState) => {
     gameState = newState;
     selectedPiece = null;
+    if (messageEl.dataset.moveHint === messageEl.textContent) messageEl.textContent = '';
+    delete messageEl.dataset.moveHint;
     renderBoard();
     updateUI();
 });
@@ -615,7 +612,7 @@ socket.on('roundTimerStart', ({ endTime }) => {
 });
 
 socket.on('error', (err) => {
-    alert(err.message);
+    messageEl.textContent = err.message;
 });
 
 function updateTimerBtn(): void {
@@ -652,6 +649,12 @@ function renderBoard(): void {
     const rows = viewAsBlack ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
     const cols = viewAsBlack ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
 
+    const destinations = new Set<number>();
+    if (canInteract && selectedPiece) {
+        for (const move of legalMoves(createPosition(gameState, {}))) {
+            if (move.fromR === selectedPiece.r && move.fromC === selectedPiece.c) destinations.add(move.toR * 8 + move.toC);
+        }
+    }
     rows.forEach(r => {
         cols.forEach(c => {
             const squareColor = BOARD_COLORS[r][c];
@@ -667,6 +670,10 @@ function renderBoard(): void {
                 : `${squareLabel}; empty`;
             cell.setAttribute('aria-label', cell.title);
             cell.setAttribute('role', 'group');
+            if (destinations.has(r * 8 + c)) {
+                cell.classList.add('legal-destination');
+                cell.setAttribute('aria-label', cell.title + ', legal destination');
+            }
             if (symbolMode) {
                 cell.append(
                     createRealisticSymbol(squareColor, 'square-symbol realistic-square-symbol'),
@@ -698,6 +705,14 @@ function renderBoard(): void {
                 }
             }
 
+            if (r === rows[7] || c === cols[0]) {
+                const labels = document.createElement('span');
+                labels.className = 'frame-coordinates';
+                labels.setAttribute('aria-hidden', 'true');
+                labels.dataset.file = r === rows[7] ? String.fromCharCode(65 + c) : '';
+                labels.dataset.rank = c === cols[0] ? String(r + 1) : '';
+                cell.appendChild(labels);
+            }
             if (canInteract) {
                 cell.addEventListener('click', () => handleCellClick(r, c));
             } else {
@@ -710,7 +725,7 @@ function renderBoard(): void {
     if (boardView === 'realistic-3d') {
         try {
             board3D ??= new RealisticBoard3D(board3DEl, handleCellClick, fallbackFrom3D);
-            board3D.update({ state: gameState, viewAsBlack, symbolMode, selected: selectedPiece, canInteract, playerColor });
+            board3D.update({ state: gameState, viewAsBlack, symbolMode, selected: selectedPiece, destinations, canInteract, playerColor });
         } catch {
             fallbackFrom3D();
         }
@@ -727,9 +742,10 @@ function handleCellClick(r: number, c: number): void {
         if (gameState.requiredColor && piece.color !== gameState.requiredColor) {
             selectedPiece = null;
             renderBoard();
-            alert(`You have to move the ${gameState.requiredColor} piece.`);
+            messageEl.dataset.moveHint = messageEl.textContent = `You have to move the ${gameState.requiredColor} piece.`;
             return;
         }
+        messageEl.dataset.moveHint = messageEl.textContent = 'Choose a marked destination.';
         selectedPiece = { r, c };
         renderBoard();
         return;
@@ -750,9 +766,19 @@ function handleCellClick(r: number, c: number): void {
 
 function updateUI(): void {
     if (!gameState) return;
-    if (window.parent !== window) window.parent.postMessage({ type: 'kamisado:session', active: !gameState.finished }, '*');
+    if (inDesktopShell()) window.parent.postMessage({ type: 'kamisado:session', active: !gameState.finished }, desktopOrigin);
     peer?.updateGame(gameState.computer ? null : gameState.id, gameState.finished);
     const computer = gameState.computer;
+    document.getElementById('match-kind')!.textContent = isSpectator ? 'Spectating'
+        : computer ? 'Computer match' : 'Friend match';
+    document.getElementById('match-round')!.textContent = 'Round ' + gameState.round;
+    for (const seat of document.querySelectorAll<HTMLElement>('.score-seat')) {
+        const side = seat.dataset.side as PlayerColor;
+        seat.querySelector('strong')!.textContent = String(gameState.scores[side]);
+        seat.querySelector('small')!.textContent = !isSpectator && side === playerColor ? 'You' : '';
+        seat.classList.toggle('on-turn', connectionReady && !hostStopped && !gameState.finished
+            && gameState.roundState === 'playing' && gameState.turn === side);
+    }
     const computerStatus = document.getElementById('computer-status')!;
     computerStatus.classList.toggle('hidden', !computer);
     computerStatus.textContent = computer
@@ -768,29 +794,23 @@ function updateUI(): void {
         if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
         if (chessClockInterval) { clearInterval(chessClockInterval); chessClockInterval = null; }
         timerEndTime = null;
-        document.getElementById('timer-container')?.remove();
+        document.getElementById('timer-container')!.classList.add('hidden');
         return;
     }
     invitation.setGame(computer || peer ? null : gameId, gameState.roundState === 'waiting_start' && !isSpectator);
 
     turnIndicatorEl.innerHTML = '';
 
-    let statusText = `Turn: ${gameState.turn.toUpperCase()}`;
-    if (gameState.requiredColor) {
-        statusText += ` (Must move ${gameState.requiredColor.toUpperCase()})`;
-    }
-
+    let statusText: string;
     if (gameState.finished) {
-        statusText = gameState.winner === 'DRAW'
-            ? 'MATCH OVER: DRAW'
-            : `MATCH OVER: ${String(gameState.winner).toUpperCase()} WINS!`;
+        statusText = gameState.winner === 'black' || gameState.winner === 'white'
+            ? sideName(gameState.winner) + ' wins the match' : 'Match drawn';
 
         turnIndicatorEl.appendChild(document.createTextNode(statusText));
 
         const btn = document.createElement('button');
         btn.id = 'back-menu-btn';
-        btn.textContent = 'Back to Main Menu';
-        btn.style.backgroundColor = '#444';
+        btn.textContent = 'Back to menu';
         btn.onclick = () => {
             if (gameState?.computer) { leaveComputerGame(); return; }
             localStorage.removeItem('kamisado_playerId');
@@ -805,13 +825,12 @@ function updateUI(): void {
         timerEndTime = null;
 
     } else if (gameState.roundState === 'waiting_start') {
-        statusText = "Waiting for opponent to join...";
+        statusText = "Waiting for opponent";
         turnIndicatorEl.appendChild(document.createTextNode(statusText));
 
         const btn = document.createElement('button');
         btn.id = 'cancel-game-btn';
-        btn.textContent = 'Cancel Game';
-        btn.style.backgroundColor = '#cc0000';
+        btn.textContent = 'Cancel lobby';
         btn.onclick = () => {
             if (!connectionReady || hostStopped) return;
             if (confirm('Are you sure you want to cancel the lobby?')) {
@@ -828,9 +847,7 @@ function updateUI(): void {
         }
 
     } else if (gameState.roundState === 'waiting_confirmation') {
-        statusText = `Round Finished! Winner: ${gameState.roundWinner!.toUpperCase()}.`;
-        statusText += ` Scores: Black ${gameState.scores.black} - White ${gameState.scores.white}.`;
-
+        statusText = sideName(gameState.roundWinner!) + ' wins the round';
         turnIndicatorEl.appendChild(document.createTextNode(statusText));
 
         const hasConfirmed = playerColor ? gameState.confirmations.includes(playerColor) : false;
@@ -903,11 +920,23 @@ function updateUI(): void {
         timerEndTime = null;
 
     } else {
-        // Playing
-        turnIndicatorEl.appendChild(document.createTextNode(statusText));
-        if (symbolMode && gameState.requiredColor) {
-            turnIndicatorEl.appendChild(createRealisticSymbol(gameState.requiredColor, 'required-symbol'));
+        const title = document.createElement('span');
+        title.className = 'turn-title';
+        title.textContent = sideName(gameState.turn) + ' to move';
+        const cue = document.createElement('span');
+        cue.className = 'turn-cue';
+        if (gameState.requiredColor) {
+            cue.textContent = 'Move the ' + gameState.requiredColor + ' tower';
+            const mark = symbolMode ? createRealisticSymbol(gameState.requiredColor, 'required-symbol')
+                : document.createElement('span');
+            mark.classList.add('tower-cue-mark');
+            mark.style.setProperty('--ink', REALISTIC_COLORS[gameState.requiredColor]);
+            mark.setAttribute('aria-hidden', 'true');
+            cue.prepend(mark);
+        } else {
+            cue.textContent = 'Free choice of tower';
         }
+        turnIndicatorEl.append(title, cue);
 
         if (gameState.positionMode === 'random' && gameState.roundPositionInfo) {
             const posInfo = document.createElement('div');
@@ -932,49 +961,14 @@ function updateUI(): void {
 function updateTimersContainer(): void {
     if (!gameState) return;
 
-    if (gameState.timer && gameState.timer.enabled && gameState.roundState !== 'waiting_start') {
-        if (!chessClockInterval) {
-            chessClockInterval = setInterval(() => updateClocks(), 100);
-        }
-
-        let timerContainer = document.getElementById('timer-container');
-        if (!timerContainer) {
-            timerContainer = document.createElement('div');
-            timerContainer.id = 'timer-container';
-            timerContainer.style.display = 'flex';
-            timerContainer.style.justifyContent = 'space-between';
-            timerContainer.style.padding = '10px';
-            timerContainer.style.fontSize = '1.2em';
-            timerContainer.style.fontWeight = 'bold';
-            timerContainer.style.width = '100%';
-            timerContainer.style.maxWidth = '800px';
-            timerContainer.style.marginBottom = '10px';
-
-            const boardContainer = document.getElementById('board-container');
-            if (boardContainer && boardContainer.parentElement) {
-                boardContainer.parentElement.insertBefore(timerContainer, boardContainer);
-            }
-        }
-
-        if (!document.getElementById('timer-black')) {
-            const tBlack = document.createElement('div');
-            tBlack.id = 'timer-black';
-            tBlack.style.color = 'white';
-            tBlack.style.textShadow = '0 0 2px black';
-            timerContainer.appendChild(tBlack);
-
-            const tWhite = document.createElement('div');
-            tWhite.id = 'timer-white';
-            tWhite.style.color = 'white';
-            tWhite.style.textShadow = '0 0 2px black';
-            timerContainer.appendChild(tWhite);
-        }
-    } else {
-        if (chessClockInterval) { clearInterval(chessClockInterval); chessClockInterval = null; }
-        const timerContainer = document.getElementById('timer-container');
-        if (timerContainer) {
-            timerContainer.remove();
-        }
+    const enabled = gameState.timer.enabled && gameState.roundState !== 'waiting_start';
+    document.getElementById('timer-container')!.classList.toggle('hidden', !enabled);
+    if (enabled) {
+        updateClocks();
+        if (!chessClockInterval) chessClockInterval = setInterval(updateClocks, 250);
+    } else if (chessClockInterval) {
+        clearInterval(chessClockInterval);
+        chessClockInterval = null;
     }
 }
 
@@ -1005,15 +999,7 @@ function updateClocks(): void {
             return `${m}:${sec.toString().padStart(2, '0')}`;
         };
 
-        blackEl.textContent = `Black: ${format(bTime)}`;
-        whiteEl.textContent = `White: ${format(wTime)}`;
-
-        if (gameState.turn === 'black') {
-            blackEl.style.textDecoration = 'underline';
-            whiteEl.style.textDecoration = 'none';
-        } else {
-            blackEl.style.textDecoration = 'none';
-            whiteEl.style.textDecoration = 'underline';
-        }
+        blackEl.textContent = format(bTime);
+        whiteEl.textContent = format(wTime);
     }
 }

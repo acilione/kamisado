@@ -161,7 +161,7 @@ async function assertSymbolLabels(page, requiredColor = null) {
     assert.equal(await required.isVisible(), true, 'the required-move symbol must remain visible');
     assert.equal(await required.getAttribute('data-color'), requiredColor);
     assert.equal(await required.locator('svg path').getAttribute('d'), expected(requiredColor));
-    assert.ok((await page.locator('#turn-indicator').textContent()).includes('Must move ' + requiredColor.toUpperCase()),
+    assert.ok((await page.locator('#turn-indicator').textContent()).includes('Move the ' + requiredColor + ' tower'),
       'the move instruction must use the name belonging to the active symbols');
   } else {
     assert.equal(await required.count(), 0);
@@ -250,9 +250,8 @@ async function assertWrongColorInput(browser, origin) {
       };
       for (const alreadySelected of [false, true]) {
         if (alreadySelected) await tap(0, 3, true);
-        const before = dialogs.length;
         await tap(0, 4, true);
-        assert.deepEqual(dialogs.slice(before), [`You have to move the ${state.requiredColor} piece.`],
+        assert.equal(await page.locator('#message').textContent(), `You have to move the ${state.requiredColor} piece.`,
           view + ': tapping a wrong-color tower must explain the required color');
         await tap(1, 5, false);
         assert.deepEqual(await page.evaluate(() => window.__boardFixture.moves), [],
@@ -363,6 +362,19 @@ async function run() {
     await page.locator('button[data-play-mode="host"]').click();
     await page.locator('#create-btn').click();
     await page.locator('#game-screen').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#match-round').textContent(), 'Round ' + initialState.round);
+    assert.equal(await page.locator('.score-seat[data-side="black"] small').textContent(), 'You');
+    assert.equal(await page.locator('#timer-container').isVisible(), false, 'untimed games hide clocks');
+    assert.equal(await page.locator('.frame-coordinates[data-file="A"][data-rank=""]').count(), 1);
+    const timedState = { ...initialState, round: 2, scores: { black: 2, white: 1 },
+      timer: { enabled: true, remaining: { black: 61000, white: 43000 }, initialLimit: 120000, lastTimestamp: null } };
+    await page.evaluate(state => window.__boardFixture.dispatch('gameStateUpdate', state), timedState);
+    assert.equal(await page.locator('#score-black').textContent(), '2');
+    assert.equal(await page.locator('#score-white').textContent(), '1');
+    assert.equal(await page.locator('#match-round').textContent(), 'Round 2');
+    assert.equal(await page.locator('#timer-black').innerText(), '1:01');
+    assert.equal(await page.locator('#timer-white').innerText(), '0:43');
+    await page.evaluate(state => window.__boardFixture.dispatch('gameStateUpdate', state), initialState);
     await assert2DBoard(page, true);
     await assertSymbolLabels(page);
     await page.screenshot({ path: path.join(screenshots, 'realistic-2d-symbols-desktop.png'), fullPage: true });
@@ -410,6 +422,8 @@ async function run() {
       await rolePage.goto(origin + '/game/' + initialState.id + '?' + (role === 'white' ? 'player=white' : 'spectator=1'));
       await rolePage.locator('#game-board-view').selectOption('realistic-2d');
       await assert2DBoard(rolePage, false);
+      assert.equal(await rolePage.locator('#board .cell').first().locator('.frame-coordinates').getAttribute('data-rank'), '1');
+      assert.equal(await rolePage.locator('.seat-owner').allTextContents().then(labels => labels.includes('You')), role === 'white');
       assert.deepEqual(await rolePage.locator('#board .cell').first().evaluate(cell => [cell.dataset.r, cell.dataset.c]), ['0', '0']);
       await rolePage.locator('.cell[data-r="7"][data-c="7"]').click();
       assert.equal(await rolePage.locator('.cell.selected').count(), 0, role + ' must not act on black\'s turn');

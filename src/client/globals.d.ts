@@ -5,6 +5,10 @@ declare global {
     function io(): Socket<ServerToClientEvents, ClientToServerEvents>;
 
     interface Window {
+        webkit?: { messageHandlers: {
+            turnProvider?: { postMessage: import('../shared/turn-provider.js').ProviderHttp };
+            device?: { postMessage(message: { action: string; url: string }): void };
+        } };
         __KAMISADO_START_TUNNEL__?: (request: import('./tunnel-panel.js').TunnelRequest) => Promise<string>;
         __KAMISADO_CREATE_TURN__?: (request: import('../shared/turn-provider.js').TurnCredentialRequest) => Promise<import('../shared/peer-invitation.js').InvitationRelay>;
         __KAMISADO_SOCKET_FACTORY__?: () => import('./transport.js').GameSocket;

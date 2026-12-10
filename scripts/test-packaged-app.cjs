@@ -214,7 +214,7 @@ async function main() {
     guest.on('request', request => requests.add(request.url()));
     await guest.goto(invitation);
     await guest.locator('#board .cell').first().waitFor({ state: 'visible' });
-    await host.locator('#turn-indicator').filter({ hasText: /Turn: BLACK/i }).waitFor({ state: 'visible' });
+    await host.locator('#turn-indicator').filter({ hasText: /Black to move/i }).waitFor({ state: 'visible' });
     assert.equal(await guest.locator('#board .cell').count(), 64, 'guest must load the bundled game from the invitation');
     console.log('Packaged smoke: render board modes and symbols');
     await host.locator('#game-board-view').selectOption('realistic-2d');
@@ -316,7 +316,7 @@ async function main() {
         await peerPage.locator('#peer-incoming').fill(await peerGuest.locator('#peer-outgoing').inputValue());
         await peerPage.locator('#peer-connect').click();
         await peerGuest.locator('#game-screen').waitFor({ state: 'visible' });
-        await peerPage.locator('#turn-indicator').filter({ hasText: /Turn: BLACK/i }).waitFor();
+        await peerPage.locator('#turn-indicator').filter({ hasText: /Black to move/i }).waitFor();
         await peerPage.locator('.cell[data-r="0"][data-c="0"]').click();
         await peerPage.locator('.cell[data-r="1"][data-c="0"]').click();
         await peerGuest.locator('.cell[data-r="1"][data-c="0"] .piece.black').waitFor();
@@ -324,7 +324,7 @@ async function main() {
         await peerGuest.locator('.cell[data-r="7"][data-c="2"]').click();
         await peerGuest.locator('.cell[data-r="6"][data-c="2"]').click();
         await peerPage.locator('.cell[data-r="6"][data-c="2"] .piece.white').waitFor();
-        assert.match(await peerPage.locator('#turn-indicator').textContent(), /BLACK.*YELLOW/);
+        assert.match(await peerPage.locator('#turn-indicator').textContent(), /Black to move.*Move the yellow tower/);
         assert.deepEqual(guestSocketRequests, [], 'the browser peer must send moves through WebRTC, never Socket.IO');
         await shell.screenshot({ path: path.join(screenshots, 'packaged-peer-game.png') });
       }

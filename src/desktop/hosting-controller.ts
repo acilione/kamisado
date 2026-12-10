@@ -17,6 +17,7 @@ export function validateStartRequest(value: unknown): StartHostingRequest {
     if (!value || typeof value !== 'object') throw new Error('Invalid hosting request.');
     const request = value as Partial<StartHostingRequest>;
     if (request.mode !== 'direct' && request.mode !== 'ngrok' && request.mode !== 'cloudflare' && request.mode !== 'tunnl') throw new Error('Unknown connectivity mode.');
+    if (request.lan !== undefined && (typeof request.lan !== 'boolean' || (request.lan && (request.mode !== 'direct' || request.localOnly)))) throw new Error('Invalid LAN hosting mode.');
     if (request.localOnly !== undefined && typeof request.localOnly !== 'boolean') {
         throw new Error('Invalid local play preference.');
     }
@@ -43,6 +44,7 @@ export function validateStartRequest(value: unknown): StartHostingRequest {
 /** Owns the listener, tunnel and credentials for one desktop host. */
 export class HostingController {
     private server: RunningServer | null = null;
+    private listeningOnLan = false;
     private savedToken: string | null;
     private sessionToken: string | null = null;
     private transition: Promise<unknown> = Promise.resolve();
@@ -100,19 +102,27 @@ export class HostingController {
         return message.replace(/authtoken\s*[=:]\s*\S+/gi, 'authtoken: [hidden]');
     }
 
+    private setupConnectivity(): ConnectivityDetails {
+        return {
+            mode: 'direct', publicOrigin: this.state.localOrigin, reachableOrigins: [this.state.localOrigin],
+            title: 'Internet setup', description: 'Create a game to open an invitation.',
+        };
+    }
+
     private async startHosting(request: StartHostingRequest): Promise<DesktopState> {
         validateStartRequest(request);
         const localOnly = request.localOnly === true;
         // Rebinding would end games or expose an offline session to the network.
         // Require the user to end the existing session before changing its scope.
-        if (this.server && (localOnly !== this.state.localOnly || request.peerMode !== this.state.peerMode)) {
+        if (this.server && (this.listeningOnLan !== (request.lan === true) || localOnly !== this.state.localOnly || request.peerMode !== this.state.peerMode)) {
             throw new Error('End the current session before switching between computer play and hosting friends.');
         }
         const wasRunning = this.server !== null;
         this.state = { ...this.state, status: 'starting', error: undefined };
         try {
             if (!this.server) {
-                const host = localOnly ? '127.0.0.1' : '0.0.0.0';
+                this.listeningOnLan = request.lan === true;
+                const host = this.listeningOnLan ? '0.0.0.0' : '127.0.0.1';
                 try {
                     this.server = await this.dependencies.startServer({ port: this.dependencies.port, host });
                 } catch (error) {
@@ -122,15 +132,21 @@ export class HostingController {
                 this.state = { ...this.state, localOnly, peerMode: request.peerMode, port: this.server.port, localOrigin: `http://127.0.0.1:${this.server.port}` };
             }
             const authToken = request.authToken?.trim() || this.sessionToken || this.savedToken || undefined;
-            const connectivity: ConnectivityDetails = localOnly ? {
-                mode: 'direct',
-                publicOrigin: this.state.localOrigin,
-                reachableOrigins: [this.state.localOrigin],
-                title: request.peerMode ? 'Direct Internet play' : 'Computer play',
-                description: request.peerMode ? 'Exchange connection codes with your friend to play directly.' : 'Play on this computer without an Internet connection.',
-            } : await this.dependencies.manager.start(request.mode, {
-                port: this.state.port, localOrigin: this.state.localOrigin,
-            }, { authToken, advertisedOrigin: request.advertisedOrigin });
+            let connectivity: ConnectivityDetails;
+            if (localOnly) {
+                connectivity = {
+                    ...this.setupConnectivity(),
+                    title: request.peerMode ? 'Direct Internet play' : 'Computer play',
+                    description: request.peerMode ? 'Share an invitation with your friend to play directly.' : 'Play on this computer without an Internet connection.',
+                };
+            } else if (request.mode === 'direct' && !this.listeningOnLan) {
+                if (this.state.connectivity?.mode !== 'direct' && wasRunning) await this.dependencies.manager.stop();
+                connectivity = this.setupConnectivity();
+            } else {
+                connectivity = await this.dependencies.manager.start(request.mode, {
+                    port: this.state.port, localOrigin: this.state.localOrigin,
+                }, { authToken, advertisedOrigin: request.advertisedOrigin });
+            }
             let storageWarning: string | undefined;
             if (request.mode === 'ngrok' && authToken) {
                 this.sessionToken = authToken;
@@ -155,13 +171,14 @@ export class HostingController {
             if (wasRunning && this.server && !localOnly) {
                 // A tunnel failure must not destroy a match already running locally.
                 try {
-                    const connectivity = await this.dependencies.manager.start('direct', {
+                    await this.dependencies.manager.stop();
+                    const connectivity = !this.listeningOnLan ? this.setupConnectivity() : await this.dependencies.manager.start('direct', {
                         port: this.state.port, localOrigin: this.state.localOrigin,
                     });
                     this.dependencies.setPublicOrigin(connectivity.publicOrigin);
                     this.state = {
                         ...this.state, status: 'ready', connectivity,
-                        error: `${message} Same Wi-Fi hosting is still available.`,
+                        error: this.listeningOnLan ? message + ' Same Wi-Fi hosting is still available.' : message + ' Choose an invitation service and retry.',
                     };
                     return this.getState();
                 } catch {

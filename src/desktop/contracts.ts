@@ -15,6 +15,7 @@ export interface DesktopState {
 
 export interface StartHostingRequest {
     mode: ConnectivityMode;
+    lan?: boolean;
     localOnly?: boolean;
     peerMode?: 'host' | 'guest';
     authToken?: string;

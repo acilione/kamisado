@@ -1,9 +1,10 @@
+import { desktopOrigin, inDesktopShell } from './desktop-shell.js';
 export interface TunnelRequest { mode: 'cloudflare' | 'ngrok' | 'tunnl'; authToken?: string }
 
-/** One settings panel for desktop and Android; native code owns the connector. */
+/** The desktop launcher owns the connector and its credentials. */
 export function installTunnelPanel(): (() => Promise<string>) | null {
     if (!window.__KAMISADO_START_TUNNEL__ &&
-        !(window.parent !== window && new URLSearchParams(location.search).get('hosting') === 'tunnel')) return null;
+        !(inDesktopShell() && new URLSearchParams(location.search).get('hosting') === 'tunnel')) return null;
     const panel = document.getElementById('tunnel-options') as HTMLDetailsElement;
     const provider = document.getElementById('tunnel-provider') as HTMLSelectElement;
     const token = document.getElementById('tunnel-token') as HTMLInputElement;
@@ -35,7 +36,7 @@ export function installTunnelPanel(): (() => Promise<string>) | null {
             const origin = window.__KAMISADO_START_TUNNEL__ ? await window.__KAMISADO_START_TUNNEL__(request) : await new Promise<string>((resolve, reject) => {
                 const requestId = ++sequence;
                 const listener = (event: MessageEvent) => {
-                    if (event.source !== parent || event.data?.type !== 'kamisado:tunnel-result' || event.data.requestId !== requestId) return;
+                    if (event.origin !== desktopOrigin || event.source !== parent || event.data?.type !== 'kamisado:tunnel-result' || event.data.requestId !== requestId) return;
                     clearTimeout(timer);
                     window.removeEventListener('message', listener);
                     if (event.data.success) resolve(event.data.origin);
@@ -46,7 +47,7 @@ export function installTunnelPanel(): (() => Promise<string>) | null {
                     reject(new Error('The tunnel did not respond. Open Connection settings to retry.'));
                 }, 250000);
                 window.addEventListener('message', listener);
-                parent.postMessage({ type: 'kamisado:start-tunnel', requestId, request }, '*');
+                parent.postMessage({ type: 'kamisado:start-tunnel', requestId, request }, desktopOrigin);
             });
             status.textContent = 'Connected. Share the invitation in your game.';
             status.dataset.state = 'ready';

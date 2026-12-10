@@ -1,7 +1,7 @@
 import type { ComputerTask, SearchRequest } from '../shared/computer-task.js';
 import type { MoveData } from '../shared/types.js';
 
-// Embedded by the mobile build so workers also work on iOS's capacitor:// origin.
+// Embedded by the mobile build so workers also work on the private iOS origin.
 declare const KAMISADO_AI_WORKER_SOURCE: string;
 
 /** One mobile match at a time; termination also cancels an unfinished search. */

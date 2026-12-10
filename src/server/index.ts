@@ -48,6 +48,10 @@ app.get('/runtime-config.js', (_req, res) => {
 
 // Serve static files from public directory
 const publicDir = path.resolve(__dirname, '../../public');
+app.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', "frame-ancestors kamisado-shell://desktop");
+    next();
+});
 app.use(express.static(publicDir));
 
 app.get('/health', (_req, res) => {

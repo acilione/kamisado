@@ -1,6 +1,6 @@
 :root {
-    --bg-color: #15171c;
-    --panel-color: rgba(39, 43, 52, 0.94);
+    --bg-color: #14201e;
+    --panel-color: #20302b;
     --accent-color: #55b86a;
     --text-color: #ffffff;
     --cell-size: 60px;
@@ -12,7 +12,7 @@
 
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background: radial-gradient(circle at top, rgba(89, 66, 118, 0.35), transparent 42rem), var(--bg-color);
+    background: radial-gradient(circle at top, rgba(76, 107, 81, .3), transparent 42rem), var(--bg-color);
     color: var(--text-color);
     margin: 0;
     display: flex;
@@ -300,47 +300,6 @@ select:focus-visible {
     color: #fff;
 }
 
-/* Status Bar */
-#status-bar {
-    padding: 10px;
-    margin-bottom: 10px;
-}
-
-#turn-indicator {
-    font-size: 1.2rem;
-    font-weight: bold;
-    padding: 8px;
-    border-radius: 4px;
-}
-
-#turn-indicator.black {
-    background: linear-gradient(135deg, #333, #111);
-    color: white;
-}
-
-#turn-indicator.white {
-    background: linear-gradient(135deg, #fff, #ddd);
-    color: black;
-}
-
-#turn-indicator > button {
-    display: block;
-    margin: 10px auto 0;
-}
-
-#message {
-    margin-top: 10px;
-    font-size: 1rem;
-    min-height: 24px;
-}
-
-/* Timer Container */
-#timer-container {
-    background: rgba(0, 0, 0, 0.7);
-    border-radius: 8px;
-    padding: 10px 20px;
-}
-
 /* Mobile Responsive Styles */
 @media (max-width: 600px) {
     :root {
@@ -403,39 +362,6 @@ select:focus-visible {
     .cell {
         touch-action: manipulation;
     }
-
-    /* Status bar mobile */
-    #status-bar {
-        padding: 8px;
-    }
-
-    #turn-indicator {
-        font-size: 1rem;
-        padding: 6px 10px;
-    }
-
-    #message {
-        font-size: 0.9rem;
-    }
-
-    /* Timer mobile */
-    #timer-container {
-        padding: 8px 15px;
-        font-size: 1rem !important;
-        margin-bottom: 5px;
-    }
-
-    #timer-black,
-    #timer-white {
-        font-size: 0.9rem;
-    }
-
-    /* Buttons inside turn indicator */
-    #turn-indicator button {
-        width: auto;
-        padding: 10px 15px;
-        font-size: 0.9rem;
-    }
 }
 
 /* Extra small screens */
@@ -450,11 +376,6 @@ select:focus-visible {
 
     .menu-group {
         padding: 10px;
-    }
-
-    #timer-container {
-        flex-direction: column;
-        gap: 5px;
     }
 }
 
@@ -772,10 +693,26 @@ button, select, summary, .cell { touch-action: manipulation; }
     .menu-intro p { font-size: 0.8rem; }
     .match-settings-grid { gap: 10px; }
     #menu-screen .menu-group { padding: 14px; }
-    #status-bar { padding: 4px 0; margin-bottom: 0; }
-    #message:empty { display: none; }
 }
 @media (max-width: 600px) {
     .mobile-app #peer-panel { padding: 12px; }
     #peer-panel textarea { font-size: 16px; }
+}
+
+#menu-screen h1 { font-family: Georgia, serif; font-weight: 500; letter-spacing: -.035em; }
+#menu-screen .menu-group { background: var(--panel-color); border: 1px solid #79998148; border-radius: 14px; }
+#menu-screen :is(select, input:not([type="checkbox"])) { background-color: #18251f; border-color: #627465; border-radius: 6px; color: #f2ecdc; }
+#menu-screen .tagline { color: #c1cabb; }
+#play-mode-picker button { background: #20302b; }
+#play-mode-picker button[aria-pressed=true] { background: #31493a; border-color: #b6d59d; }
+#menu-screen select { color-scheme: dark; }
+#menu-screen .game-actions button { background: #c4dfae; color: #17241c; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #e8cf89; outline-offset: 3px; }
+.cell.legal-destination::after {
+    content: ''; pointer-events: none; position: absolute; inset: 36%; border-radius: 50%;
+    border: 2px solid #30291f; background: #fff3ca; z-index: 3;
+}
+#message:not(:empty) { min-height: 1.4em; }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

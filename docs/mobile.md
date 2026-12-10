@@ -1,6 +1,6 @@
 # Android and iPhone
 
-The mobile app uses Capacitor 8 to package the existing game for Android and iOS. The board, symbols, 3D renderer, rules, match controller, and ten AI levels are shared with the desktop version.
+Android has native menus, dialogs, sharing, and a touch- and keyboard-accessible board. iPhone uses the web board in a small UIKit app. Both use the same rules, match controller and ten computer opponents as desktop.
 
 ## Install and play
 
@@ -12,7 +12,7 @@ After building, `npm run release:android` collects the APK, start guide, and che
 
 Use the **release APK** for playing. It has optimized code and resources and uses a separate release signing key. The **debug APK** is for development. Switching between the two requires uninstalling the previous app, which removes its preferences. Keep the same release key for future updates; neither build is currently published on Google Play.
 
-Android 7.0 or newer is required, with Android System WebView 100 or newer. Keep WebView up to date. Devices without usable WebGL fall back to the 2D board.
+Android 7.0 or newer is required, with Android System WebView 100 or newer. Keep WebView up to date. Android draws both board views with Canvas. System WebView runs the shared game logic and offline AI.
 
 ### iPhone and iPad
 
@@ -24,9 +24,9 @@ You can also join a desktop LAN game now by opening its invitation link in Safar
 
 - **Computer:** choose a difficulty and match settings, then press **Start game**. All ten levels work offline.
 - **Host game:** choose settings, then press **Create game & invite**. On Android, tunnl.gg opens the connection by default. Press **Share link**, send the invitation, then return to Kamisado. Your friend opens the link in a browser, without an account or app installation.
-- **Join game:** open the HTTPS invitation in your browser, or select **Join game** in the app and paste it there. Your host chooses the match settings. Legacy `kamisado://join/` invitations still open the P2P join screen.
+- **Join game:** open the HTTPS invitation in your browser, or select **Join game** in the app and paste it there. Your host chooses the match settings. A `kamisado://join/` link opens the P2P join screen. Android also accepts a manual WebRTC offer and uses the system share sheet to return the reply. A host can include temporary relay access in a private app link. For an older relay-only invitation, use **Relay settings** to paste the provider’s ICE servers JSON.
 
-Cloudflare and tunnl.gg hosting require Android 10 or newer and are included for arm64 and x86_64 builds. tunnl.gg is selected by default under **Internet connection**; no account or credentials are needed. Its browser welcome page may appear before your friend joins. Older supported Android versions can still play offline and join in a browser. No Termux or router setup is needed. The host phone must remain awake with Kamisado in the foreground; locking it or switching away for an extended period can interrupt the game. There is no background service or permanent wake lock. Hosting keeps a connector and the game WebView running, so it uses more battery than joining; battery consumption has not been benchmarked. Keep brightness modest and use a charger for long games.
+Cloudflare and tunnl.gg hosting require Android 10 or newer and are included for arm64 and x86_64 builds. tunnl.gg is selected by default under **Invitation service**; no account or credentials are needed. Its browser welcome page may appear before your friend joins. Older supported Android versions can still play offline and join in a browser. No Termux or router setup is needed. The host phone must remain awake with Kamisado in the foreground; locking it or switching away for an extended period can interrupt the game. There is no background service or permanent wake lock. Hosting keeps a connector and the game WebView running, so it uses more battery than joining; battery consumption has not been benchmarked. Keep brightness modest and use a charger for long games.
 
 The tunnel forwards traffic through the selected provider. tunnl.gg retains its address across reconnects; Cloudflare assigns a new address for each hosting session. Neither guarantees an uninterrupted match. The app closes the connector when you return to the main menu or close the app. Share invitations privately: anyone with the link can try to join or watch. The provider terminates HTTPS and can process the traffic.
 
@@ -34,7 +34,7 @@ If a fresh invitation does not resolve, keep Kamisado open and ask your friend t
 
 ngrok hosting remains desktop-only. iOS hosting still uses the existing P2P flow; an iPhone can join either tunnel service through Safari. No iOS native tunnel connector is included.
 
-Tap a tower, then its destination. In 3D, drag to rotate and pinch to zoom. The view selector and **Symbols** switch are below the board. **Main menu** returns to the settings screen, asking before leaving an unfinished match.
+Tap a tower, then its destination. In 3D, drag to rotate and pinch to zoom. The view selector and **Symbols** switch are below the board. On Android, use **End game** or the system Back button to return to setup. Leaving an unfinished match asks for confirmation.
 
 Keep multiplayer apps in the foreground. Mobile operating systems can suspend an app when you switch away or lock the screen; the existing reconnect deadlines still apply. In computer games, switching away pauses the playing clock and cancels the current search; returning resumes it. The between-round confirmation countdown still expires normally. Closing the app loses unfinished games. Display and difficulty preferences are saved.
 
@@ -47,11 +47,11 @@ npm ci
 npm run mobile:sync
 ```
 
-`mobile:sync` runs the mobile build and Capacitor sync. Run it after changing TypeScript, HTML, CSS, or native plugin dependencies. `npm run mobile:build` alone creates the web bundle in `out/mobile/` for browser testing. The native projects under `mobile/` are checked in; do not run `cap add` again.
+`mobile:sync` builds the private Android engine, the public browser guest, and the standalone iOS web client. The Android Gradle project stages only the engine and guest directories. `npm run mobile:build` also produces a standalone web bundle in `out/mobile/` for browser tests.
 
 ### Android build
 
-Install Android Studio 2025.2.1 or newer, JDK 21, Android SDK platform/build tools 36, Go 1.26 or newer, and Android NDK 26.1 or newer. Set Android Studio's Gradle JDK to 21. These follow the [Capacitor 8 environment requirements](https://capacitorjs.com/docs/getting-started/environment-setup).
+Install Android Studio 2025.2.1 or newer, JDK 21, Android SDK platform/build tools 36, Go 1.26 or newer, and Android NDK 26.1 or newer. Set Android Studio's Gradle JDK to 21.
 
 Build the bundled connector once before building the APK (and again when updating its pinned version):
 
@@ -71,7 +71,7 @@ npm run mobile:android
 
 The connector build downloads checksum-pinned Cloudflare source and uses Go's module checksums for dependencies. It adds the small, checked-in `scripts/android-cloudflared-dns.go` adapter so Go DNS queries use Android's resolver, including its VPN/private DNS settings, instead of looking for a Unix `resolv.conf`. It produces `arm64-v8a` and `x86_64` executables under `mobile/android/app/src/main/jniLibs/`. They are packaged as native libraries because Android does not allow apps to execute downloaded files from writable app storage. `KAMISADO_ANDROID_ABIS=arm64-v8a` can restrict a local device build. Go and the NDK are build-time tools; players only install the APK. Without the connector build, offline games still compile, but Android Internet hosting reports a missing connector.
 
-This synchronizes the assets and opens Android Studio. Select a phone or emulator and press **Run**. Use Android Studio's APK build action to create a test installer.
+The last command builds the debug APK. To run it from Android Studio, open `mobile/android`, select a device and press **Run**.
 
 For a command-line build, configure `JAVA_HOME` and `ANDROID_HOME` for your installed JDK and SDK, then run:
 
@@ -110,7 +110,7 @@ npm run release:android:signed
 
 In PowerShell, replace the Gradle command with `.\mobile\android\gradlew.bat -p mobile/android assembleRelease`. The result is `mobile/android/app/build/outputs/apk/release/app-release.apk`. The collection command copies it to `out/release/Android/Kamisado-1.0.0-Android.apk`, with installation instructions and checksums. Move any previous output elsewhere before collecting a new build.
 
-Release builds use R8 code optimization, obfuscation and resource shrinking. The main JavaScript bundle, embedded AI worker, browser guest bundle and CSS are minified too. Capacitor's consumer rules preserve the native plugin bridge. Keep `mobile/android/app/build/outputs/mapping/release/mapping.txt` with each release so obfuscated crash traces can be decoded. Native tunnel binaries already have their Go debug information removed and remain identical between debug and release.
+Release builds use R8 code optimization, obfuscation and resource shrinking. The main JavaScript bundle, embedded AI worker, browser guest bundle and CSS are minified too. The private engine sends bounded messages to one Android JavaScript interface. Keep `mobile/android/app/build/outputs/mapping/release/mapping.txt` with each release so obfuscated crash traces can be decoded. Native tunnel binaries already have their Go debug information removed and remain identical between debug and release.
 
 Without a signing properties file, Gradle produces `app-release-unsigned.apk`. This is useful for CI validation but cannot be installed until signed. A release APK signed with your own key cannot replace an installed debug APK signed with a different key: uninstall the debug app first, which removes its saved settings. Later releases using the same key can update the release app normally.
 
@@ -118,7 +118,7 @@ Run `npm run test:mobile:release` to exercise the minified game, including all t
 
 ### iOS build
 
-Use a Mac with Xcode 26 or newer and its command-line tools. The project uses Swift Package Manager, so CocoaPods is not required. See the [Capacitor iOS setup](https://capacitorjs.com/docs/getting-started/environment-setup).
+Use a Mac with Xcode 26 or newer and its command-line tools. The app uses the system UIKit and WebKit frameworks.
 
 ```sh
 npm run mobile:ios
@@ -140,23 +140,19 @@ This produces a simulator application, not an installer for a physical iPhone. N
 
 | Location | Responsibility |
 | --- | --- |
-| `public/`, `src/client/` | One game page, touch layout, 2D/3D boards, symbols, and P2P interface for every platform. |
-| `src/server/game.ts`, `src/server/sessions.ts` | Shared rules and match authority. The session host has no Node runtime dependency. |
-| `src/server/ai/engine.ts`, `position.ts` | Shared AI search and evaluation. |
-| `src/mobile/main.ts` | Mobile menu, native app lifecycle, and opening LAN invitations in the browser. |
-| `src/mobile/local-host.ts` | In-memory event transport connecting the shared client and match controller. |
-| `src/mobile/worker-runner.ts`, `ai-worker.ts` | Web Worker adapter for the shared AI. Desktop uses its existing Node worker adapter. |
-| `src/client/event-socket.ts` | Event and acknowledgement handling shared by local, HTTP, and WebRTC transports. |
-| `src/mobile/tunnel-host.ts`, `tunnel-guest.ts`, `src/client/http-socket.ts` | Android host adapter and browser guest transport; both use the shared match controller. |
-| `mobile/android/.../GameTunnelPlugin.java` | Loopback HTTP listener, bounded guest queues, static guest assets, and connector lifecycle. No game rules. |
-| `scripts/build-android-tunnel.cjs` | Verified source download and Android cross-compilation of cloudflared. |
-| `native/tunnl/`, `scripts/build-tunnl.cjs` | Shared SSH connector and desktop/Android builds. `mobile:tunnel` builds both providers. |
-| `scripts/build-mobile.cjs` | Packages the existing HTML/CSS and mobile entry point; embeds the AI worker for offline use and iOS's local URL scheme. |
-| `capacitor.config.json`, `mobile/android/`, `mobile/ios/` | App identifiers, native project settings, icons, permissions, and native builds. |
-
-Both native shells use their platform WebView. There is no React Native, Flutter, or second UI framework to maintain. Changes to game rules or rendering apply to all versions. Only the transport and worker adapters vary.
+| `src/server/game.ts`, `sessions.ts` and `ai/` | Rules, turns, clocks, match progression and computer search. |
+| `src/mobile/local-host.ts`, `worker-runner.ts` | In-process match transport and offline search worker. |
+| `src/mobile/native-engine.ts` | Commands from the Android board, legal destinations, invitations and guest events. |
+| `mobile/android/app/src/main/java/io/github/acilione/kamisado/` | `MainActivity` builds the screens and owns their lifecycle. `BoardView` projects the board, handles touch and exposes squares to TalkBack. `GameTunnel` runs the connector and loopback HTTP bridge. |
+| `src/mobile/tunnel-guest.ts`, `src/client/http-socket.ts` | The web client and transport supplied to an Android host's guests. |
+| `public/`, `src/client/`, `src/mobile/main.ts` | Web interface, Three.js board and iOS adapter. |
+| `mobile/ios/App/App/SceneDelegate.swift` | Loads the bundled web client and handles system sharing, peer invitations and provider requests. |
+| `scripts/build-mobile.cjs` | Bundles the engine, guests and iOS assets. |
+| `native/tunnl/`, `scripts/build-tunnl.cjs`, `scripts/build-android-tunnel.cjs` | Build the bundled tunnel executables. |
 
 The mobile transport clones messages so a renderer cannot accidentally change the authoritative board. P2P uses the same room restrictions, identity handling, and message limits as desktop. LAN invitations open in the browser; remote pages are not loaded into the app's native bridge.
+
+Android draws the same Three.js tower model as pre-rendered sprites on its native Canvas. Stonework and metallic rings share a compact image sheet. A separate sheet supplies the eight printed characters and promotion ranks, so they turn with the board. The sheets in `mobile/android/app/src/main/assets/towers/` ship with the source. After editing `src/client/tower-model.ts` or its markings, run `npx playwright install chromium` and `node scripts/generate-android-towers.cjs`, then rebuild the APK. Ordinary Android builds use the checked-in sheets.
 
 Icons come from `mobile/icon.svg`. After editing it, run `node scripts/generate-mobile-icons.cjs` with Playwright Chromium installed. Commit the generated native artwork along with the SVG. Generated web assets, Gradle outputs, and signing credentials are ignored by Git.
 
@@ -178,13 +174,12 @@ In PowerShell, set `$env:MOBILE_BROWSER = 'webkit'` before running the Node comm
 
 The **Mobile apps** workflow builds an Android debug APK and an optimized unsigned release APK, compiles an unsigned iOS simulator app, and runs both debug and minified mobile browser tests. Its Android artifacts can be downloaded from the completed Actions run for 14 days. `Kamisado-Android-test` contains an installable development-signed APK; `Kamisado-Android-release-unsigned` contains the unsigned release APK and R8 mapping file. These builds do not publish to an app store or use your private release key.
 
-For a native Android smoke test, install a debug APK on a test phone or emulator and open its main menu. Enable USB debugging, find the app process with `adb shell pidof io.github.acilione.kamisado`, and forward its WebView socket:
+Install a debug or signed release APK on a test phone or emulator, enable USB debugging, and unlock it. From the main menu, run the following command.
 
 ```sh
-adb forward tcp:9223 localabstract:webview_devtools_remote_<process-id>
 node scripts/test-mobile-native.cjs
 ```
 
-Replace `<process-id>` with the returned number. The script connects to that existing app, plays a level-10 game, verifies a real AI-worker result, and checks symbols and both board views. Turn on airplane mode on the test device first to verify the native offline path. `MOBILE_CDP_URL` can override the forwarded address. Screenshots are written under `out/mobile-checks/`.
+The check selects Black, moves a tower using the accessible square labels, waits for the computer's reply, switches board views and exits. Set `ANDROID_SERIAL` if more than one device is connected. The test works with release APKs and does not require WebView debugging.
 
 Before distributing a build, install it on real devices and check screen locking, app switching, sharing an invitation through a messaging app, and P2P between different Internet connections. Automated local tests do not cover every router or mobile operating-system policy.

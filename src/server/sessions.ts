@@ -47,6 +47,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
         sockets: Record<string, string>;          // playerId → socketId
         disconnects: Map<string, DisconnectEntry>;
         spectators: Set<string>;
+        spectatorExpiry: Map<string, ReturnType<typeof setTimeout>>;
         roundTimer: ReturnType<typeof setTimeout> | null;
         turnTimer?: ReturnType<typeof setTimeout>;
         lobbyTimeout?: ReturnType<typeof setTimeout>;
@@ -100,6 +101,14 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
         return typeof playerId === 'string' && playerId.length > 0 && playerId.length <= 128;
     }
 
+    function occupied(socketId: string, exceptPlayer?: string): boolean {
+        for (const session of games.values()) {
+            if (session.gameInstance.finished) continue;
+            if (Object.entries(session.sockets).some(([player, id]) => id === socketId && player !== exceptPlayer)) return true;
+        }
+        return false;
+    }
+
     function getSocketPlayer(session: GameSession, socketId: string): { playerId: string; color: PlayerColor } | null {
         for (const color of PLAYER_COLORS) {
             const playerId = session.players[color];
@@ -116,6 +125,18 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
         }
     }
 
+    function leaveRoom(gameId: string, session: GameSession): void {
+        for (const id of Object.values(session.sockets)) io.sockets.sockets.get(id)?.leave(gameId);
+    }
+
+    function closeLobby(gameId: string, session: GameSession): void {
+        io.to(gameId).emit('lobbyExpired');
+        leaveRoom(gameId, session);
+        clearSessionTimers(session);
+        removeSessionsForGame(gameId);
+        games.delete(gameId);
+    }
+
     function clearSessionTimers(session: GameSession): void {
         cancelComputer(session);
         if (session.turnTimer) clearTimeout(session.turnTimer);
@@ -128,6 +149,8 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
 
         for (const entry of session.disconnects.values()) clearTimeout(entry.timeout);
         session.disconnects.clear();
+        for (const timeout of session.spectatorExpiry.values()) clearTimeout(timeout);
+        session.spectatorExpiry.clear();
     }
 
     function finishSession(
@@ -146,6 +169,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
 
         if (broadcastState) io!.to(gameId).emit('gameStateUpdate', sessionState(session));
         io!.to(gameId).emit('gameEnded', { reason, winner });
+        leaveRoom(gameId, session);
         removeSessionsForGame(gameId);
 
         session.cleanupTimeout = setTimeout(() => {
@@ -170,6 +194,8 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
     }
 
     function replaceSocket(gameId: string, session: GameSession, playerId: string, newSocketId: string): void {
+        clearTimeout(session.spectatorExpiry.get(playerId));
+        session.spectatorExpiry.delete(playerId);
         const oldSocketId = session.sockets[playerId];
         if (oldSocketId && oldSocketId !== newSocketId) {
             io!.to(oldSocketId).emit('sessionTakenOver');
@@ -184,7 +210,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
 
         clearTimeout(entry.timeout);
         session.disconnects.delete(playerId);
-        io!.to(gameId).emit('playerReconnected', { color, playerId });
+        io!.to(gameId).emit('playerReconnected', { color });
 
         if (session.disconnects.size === 0) {
             session.gameInstance.resumeTimer();
@@ -211,7 +237,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
         io!.to(gameId).emit('gameStateUpdate', sessionState(session));
 
         io!.to(gameId).emit('playerDisconnected', {
-            playerId,
+            color: session.players.black === playerId ? 'black' : 'white',
             timeoutSeconds: DISCONNECT_GRACE_MS / 1000,
         });
 
@@ -241,6 +267,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
             const playerId = data?.playerId;
             if (!isValidPlayerId(playerId)) return callback({ active: false });
 
+            if (occupied(socket.id, playerId)) return callback({ active: false });
             const pSession = playerSessions.get(playerId);
             if (pSession) {
                 const gameSession = games.get(pSession.gameId);
@@ -310,7 +337,8 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
                 return callback({ success: false, message: 'Invalid game settings' });
             }
 
-            if (hasActiveGame(playerId)) {
+            if (games.size >= 128) return callback({ success: false, message: 'Host is at capacity. Try again later.' });
+            if (occupied(socket.id) || hasActiveGame(playerId)) {
                 return callback({ success: false, message: 'You already have an active game. Refresh to rejoin.' });
             }
 
@@ -323,9 +351,10 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
             const session: GameSession = {
                 gameInstance: game,
                 players: { black: null, white: null },
-                sockets: {},
+                sockets: Object.create(null),
                 disconnects: new Map(),
                 spectators: new Set(),
+                spectatorExpiry: new Map(),
                 roundTimer: null,
             };
             games.set(gameId, session);
@@ -357,12 +386,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
                 const s = games.get(gameId);
                 if (s && s.gameInstance.roundState === 'waiting_start') {
                     console.log(`Lobby ${gameId} expired (abandoned).`);
-                    io!.to(gameId).emit('lobbyExpired');
-                    Object.keys(s.players).forEach(c => {
-                        const pid = s.players[c];
-                        if (pid) playerSessions.delete(pid);
-                    });
-                    games.delete(gameId);
+                    closeLobby(gameId, s);
                 }
             }, 600000);
 
@@ -400,16 +424,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
             }
 
             console.log(`Game ${gameId} cancelled by player.`);
-            io!.to(gameId).emit('lobbyExpired');
-
-            if (session.lobbyTimeout) clearTimeout(session.lobbyTimeout);
-
-            Object.keys(session.players).forEach(c => {
-                const pid = session.players[c];
-                if (pid) playerSessions.delete(pid);
-            });
-            games.delete(gameId);
-
+            closeLobby(gameId, session);
             callback({ success: true });
         });
 
@@ -431,6 +446,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
                 return callback({ success: false, message: 'Single-player games are private' });
             }
 
+            if (occupied(socket.id, playerId)) return callback({ success: false, message: 'Active game exists' });
             const existingSession = playerSessions.get(playerId);
             if (existingSession && existingSession.gameId === gameId) {
                 replaceSocket(gameId, session, playerId, socket.id);
@@ -469,6 +485,7 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
 
             if (!assignedColor) {
                 // Game is full - join as spectator
+                if (session.spectators.size >= 32) return callback({ success: false, message: 'Spectator seats are full.' });
                 session.spectators.add(playerId);
                 session.sockets[playerId] = socket.id;
                 playerSessions.set(playerId, { gameId, isSpectator: true });
@@ -610,21 +627,20 @@ export function createSessionHost(io: SessionHub, { requestComputerMove, getPubl
         });
 
         socket.on('disconnect', () => {
-            for (const [gameId, session] of games.entries()) {
-                const playerId = Object.keys(session.sockets).find(pid => session.sockets[pid] === socket.id);
-                if (playerId) {
+            for (const [gameId, session] of games) {
+                for (const [playerId, socketId] of Object.entries(session.sockets)) {
+                    if (socketId !== socket.id) continue;
                     delete session.sockets[playerId];
-                    if (session.gameInstance.finished) break;
-
-                    const isPlayer = PLAYER_COLORS.some(color => session.players[color] === playerId);
-                    if (!isPlayer) break;
-
-                    if (session.gameInstance.roundState === 'waiting_start') {
-                        break;
+                    if (session.gameInstance.finished) continue;
+                    if (session.spectators.has(playerId)) {
+                        session.spectatorExpiry.set(playerId, setTimeout(() => {
+                            session.spectatorExpiry.delete(playerId);
+                            session.spectators.delete(playerId);
+                            if (playerSessions.get(playerId)?.gameId === gameId) playerSessions.delete(playerId);
+                        }, DISCONNECT_GRACE_MS));
+                    } else if (session.gameInstance.roundState !== 'waiting_start') {
+                        beginDisconnectCountdown(gameId, session, playerId);
                     }
-
-                    beginDisconnectCountdown(gameId, session, playerId);
-                    break;
                 }
             }
         });

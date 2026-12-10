@@ -190,7 +190,7 @@ function renderOrigins(origins) {
             useAddress.setAttribute('aria-label', selected ? 'Selected invitation address ' + origin : 'Use ' + origin + ' for invitation');
             useAddress.addEventListener('click', () => {
                 document.getElementById('advertised-origin').value = origin;
-                void startHosting({ mode: 'direct', advertisedOrigin: origin });
+                void startHosting({ mode: 'direct', lan: true, advertisedOrigin: origin });
             });
             actions.append(useAddress);
         }
@@ -292,16 +292,23 @@ onlineButton.addEventListener('click', () => {
 });
 computerButton.addEventListener('click', () => startHosting({ mode: 'direct', localOnly: true }));
 document.getElementById('internet-button').addEventListener('click', async () => {
+    if (currentState?.status === 'ready') {
+        if (inGame && !confirm('End the current game and create an Internet invitation?')) return;
+        render(await api.stopHosting());
+    }
     tunnelSetup = true;
-    if (currentState?.status === 'ready' && !inGame) render(await api.stopHosting());
     await startHosting({ mode: 'direct' });
 });
 peerHostButton.addEventListener('click', () => startHosting({ mode: 'direct', localOnly: true, peerMode: 'host' }));
 peerJoinButton.addEventListener('click', () => startHosting({ mode: 'direct', localOnly: true, peerMode: 'guest' }));
-lanButton.addEventListener('click', () => { tunnelSetup = false; return startHosting({
-    mode: 'direct',
-    advertisedOrigin: document.getElementById('advertised-origin').value,
-}); });
+lanButton.addEventListener('click', async () => {
+    if (tunnelSetup && currentState?.status === 'ready') {
+        if (inGame && !confirm('End the current game and host on your LAN?')) return;
+        render(await api.stopHosting());
+    }
+    tunnelSetup = false;
+    return startHosting({ mode: 'direct', lan: true, advertisedOrigin: document.getElementById('advertised-origin').value });
+});
 document.getElementById('join-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;

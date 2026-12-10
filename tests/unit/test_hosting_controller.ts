@@ -64,8 +64,8 @@ async function main(): Promise<void> {
     const started = await host.controller.start({ mode: 'direct' });
     assert.equal(started.status, 'ready');
     assert.equal(started.port, 45678);
-    assert.deepEqual(host.events, ['listen:32145', 'listen:0', 'start:direct']);
-    assert.deepEqual(host.boundHosts, ['0.0.0.0', '0.0.0.0']);
+    assert.deepEqual(host.events, ['listen:32145', 'listen:0']);
+    assert.deepEqual(host.boundHosts, ['127.0.0.1', '127.0.0.1']);
     assert.equal(started.localOnly, false);
     const networkState = host.controller.getState();
     await assert.rejects(host.controller.start({ mode: 'direct', localOnly: true }), /End the current session/);
@@ -88,7 +88,8 @@ async function main(): Promise<void> {
     const recovered = await host.controller.start({ mode: 'ngrok', authToken: 'bad-secret' });
     assert.equal(recovered.status, 'ready');
     assert.equal(recovered.connectivity?.mode, 'direct');
-    assert.match(recovered.error || '', /Same Wi-Fi/);
+    assert.match(recovered.error || '', /retry/);
+    assert.deepEqual(recovered.connectivity?.reachableOrigins, [recovered.localOrigin]);
     assert.doesNotMatch(recovered.error || '', /bad-secret/);
     assert.equal(host.serverCloses, 1, 'A failed reconfiguration must preserve the match server');
     await host.controller.forgetToken();
@@ -156,7 +157,7 @@ async function main(): Promise<void> {
     assert.equal(localStopped.localOnly, false);
     assert.equal(localStopped.status, 'idle');
     assert.equal(local.serverCloses, 1);
-    const afterComputer = await local.controller.start({ mode: 'direct' });
+    const afterComputer = await local.controller.start({ mode: 'direct', lan: true });
     assert.equal(afterComputer.localOnly, false);
     assert.equal(afterComputer.status, 'ready');
     assert.equal(local.boundHosts.at(-1), '0.0.0.0', 'Hosting friends is available after ending an offline session');

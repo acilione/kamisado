@@ -1,8 +1,9 @@
 ﻿import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js' with { 'resolution-mode': 'import' };
 import { BOARD_COLORS } from '../shared/constants.js';
-import type { GameState, Piece, PieceColor, PlayerColor } from '../shared/types.js';
-import { REALISTIC_COLORS, COLOR_CHARACTERS, COLOR_CHARACTER_PATHS, CHARACTER_VIEWBOX } from './realistic-art.js';
+import type { GameState, PieceColor, PlayerColor } from '../shared/types.js';
+import { REALISTIC_COLORS, COLOR_CHARACTERS } from './realistic-art.js';
+import { SceneAssets, lightBoard, makeTower, paintMark } from './tower-model.js';
 import { frameBoardCamera } from './board-camera.js';
 
 export interface RealisticBoardOptions {
@@ -10,6 +11,7 @@ export interface RealisticBoardOptions {
     viewAsBlack: boolean;
     symbolMode: boolean;
     selected: { r: number; c: number } | null;
+    destinations: ReadonlySet<number>;
     canInteract: boolean;
     playerColor: PlayerColor | null;
 }
@@ -29,9 +31,7 @@ export class RealisticBoard3D {
     private defaultCamera = true;
     private fittingCamera = false;
     private readonly tiles: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>[][] = [];
-    private readonly textures = new Map<string, THREE.CanvasTexture>();
-    private readonly materials = new Map<string, THREE.Material>();
-    private readonly geometries = new Map<string, THREE.BufferGeometry>();
+    private readonly assets: SceneAssets;
     private readonly raycaster = new THREE.Raycaster();
     private readonly pointer = new THREE.Vector2();
     private readonly activePointers = new Set<number>();
@@ -52,6 +52,7 @@ export class RealisticBoard3D {
         private readonly onFailure: () => void,
     ) {
         this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+        this.assets = new SceneAssets(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
         try {
             this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -134,15 +135,20 @@ export class RealisticBoard3D {
                     const piece = options.state.board[r][c];
                     this.tiles[r][c].material.map = this.tileTexture(BOARD_COLORS[r][c], options.symbolMode);
                     this.tiles[r][c].material.needsUpdate = true;
+                    if (options.destinations.has(r * 8 + c)) {
+                        const marker = this.makeOutline('#fff0be', .48);
+                        marker.position.set(c - 3.5, .252, r - 3.5);
+                        this.markers.add(marker);
+                    }
                     if (piece) {
-                        const tower = this.makeTower(piece);
+                        const tower = makeTower(this.assets, piece);
                         tower.position.set(c - 3.5, 0.25, r - 3.5);
                         tower.userData.cell = { r, c };
                         this.pieces.add(tower);
                         if (options.canInteract && piece.player === options.playerColor &&
                             (!options.state.requiredColor || piece.color === options.state.requiredColor)) {
                             const ring = new THREE.Mesh(
-                                this.geometry('playable-ring', () => new THREE.TorusGeometry(0.398, 0.012, 6, 48)),
+                                this.assets.geometry('playable-ring', () => new THREE.TorusGeometry(0.398, 0.012, 6, 48)),
                                 this.basicMaterial('playable-ring', '#f7e5ac'),
                             );
                             ring.rotation.x = -Math.PI / 2;
@@ -196,59 +202,20 @@ export class RealisticBoard3D {
         this.scene.traverse(object => {
             if (object instanceof THREE.DirectionalLight || object instanceof THREE.SpotLight || object instanceof THREE.PointLight) object.shadow.dispose();
         });
-        this.geometries.forEach(geometry => geometry.dispose());
-        this.materials.forEach(material => material.dispose());
-        this.textures.forEach(texture => texture.dispose());
+        this.assets.dispose();
         this.renderer.dispose();
         this.renderer.forceContextLoss();
         canvas.remove();
     }
 
-    private geometry<T extends THREE.BufferGeometry>(key: string, create: () => T): T {
-        if (!this.geometries.has(key)) this.geometries.set(key, create());
-        return this.geometries.get(key) as T;
-    }
-
-    private material(key: string, options: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-        if (!this.materials.has(key)) this.materials.set(key, new THREE.MeshStandardMaterial(options));
-        return this.materials.get(key) as THREE.MeshStandardMaterial;
-    }
-
     private basicMaterial(key: string, color: string): THREE.MeshBasicMaterial {
-        if (!this.materials.has(key)) this.materials.set(key, new THREE.MeshBasicMaterial({ color }));
-        return this.materials.get(key) as THREE.MeshBasicMaterial;
-    }
-
-    private texture(key: string, width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-        const cached = this.textures.get(key);
-        if (cached) return cached;
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas textures are unavailable');
-        paint(ctx);
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-        this.textures.set(key, texture);
-        return texture;
+        if (!this.assets.materials.has(key)) this.assets.materials.set(key, new THREE.MeshBasicMaterial({ color }));
+        return this.assets.materials.get(key) as THREE.MeshBasicMaterial;
     }
 
     private buildEnvironment(): void {
-        this.scene.add(new THREE.HemisphereLight('#f1e9dd', '#554839', 1.3));
-        const key = new THREE.DirectionalLight('#fff4de', 2);
-        key.position.set(-5, 11, 6);
-        key.castShadow = true;
-        key.shadow.mapSize.set(2048, 2048);
-        Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 30 });
-        key.shadow.normalBias = 0.025;
-        key.shadow.bias = -0.0001;
-        this.scene.add(key);
-        const fill = new THREE.DirectionalLight('#dce8f9', 0.5);
-        fill.position.set(5, 6, -4);
-        this.scene.add(fill);
-        const wood = this.texture('wood', 512, 512, ctx => {
+        lightBoard(this.scene);
+        const wood = this.assets.texture('wood', 512, 512, ctx => {
             ctx.fillStyle = '#3d2c23';
             ctx.fillRect(0, 0, 512, 512);
             for (let y = 0; y < 512; y++) {
@@ -265,8 +232,8 @@ export class RealisticBoard3D {
         wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
         wood.repeat.set(5, 5);
         const table = new THREE.Mesh(
-            this.geometry('table', () => new THREE.PlaneGeometry(100, 100)),
-            this.material('table', { map: wood, roughness: 0.94 }),
+            this.assets.geometry('table', () => new THREE.PlaneGeometry(100, 100)),
+            this.assets.material('table', { map: wood, roughness: 0.94 }),
         );
         table.rotation.x = -Math.PI / 2;
         table.position.y = -0.13;
@@ -277,24 +244,24 @@ export class RealisticBoard3D {
 
     private buildBoard(): void {
         const base = new THREE.Mesh(
-            this.geometry('board-base', () => new THREE.BoxGeometry(8.92, 0.28, 8.92)),
-            this.material('board-base', { color: '#24201d', roughness: 0.58 }),
+            this.assets.geometry('board-base', () => new THREE.BoxGeometry(8.92, 0.28, 8.92)),
+            this.assets.material('board-base', { color: '#24201d', roughness: 0.58 }),
         );
         base.position.y = 0.055;
         base.castShadow = true;
         base.receiveShadow = true;
         this.board.add(base);
         const trim = new THREE.Mesh(
-            this.geometry('board-trim', () => new THREE.BoxGeometry(8.97, 0.035, 8.97)),
-            this.material('board-trim', { color: '#3c3124', metalness: 0.12, roughness: 0.6 }),
+            this.assets.geometry('board-trim', () => new THREE.BoxGeometry(8.97, 0.035, 8.97)),
+            this.assets.material('board-trim', { color: '#3c3124', metalness: 0.12, roughness: 0.6 }),
         );
         trim.position.y = -0.047;
         this.board.add(trim);
-        const tileGeometry = this.geometry('tile', () => new THREE.BoxGeometry(0.995, 0.04, 0.995));
+        const tileGeometry = this.assets.geometry('tile', () => new THREE.BoxGeometry(0.995, 0.04, 0.995));
         for (let r = 0; r < 8; r++) {
             const row: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>[] = [];
             for (let c = 0; c < 8; c++) {
-                const material = this.material(`tile-${r}-${c}`, { map: this.tileTexture(BOARD_COLORS[r][c], false), roughness: 0.51 });
+                const material = this.assets.material(`tile-${r}-${c}`, { map: this.tileTexture(BOARD_COLORS[r][c], false), roughness: 0.51 });
                 const tile = new THREE.Mesh(tileGeometry, material);
                 tile.position.set(c - 3.5, 0.219, r - 3.5);
                 tile.receiveShadow = true;
@@ -305,8 +272,8 @@ export class RealisticBoard3D {
             this.tiles.push(row);
         }
         const seam = new THREE.Mesh(
-            this.geometry('fold-seam', () => new THREE.BoxGeometry(0.012, 0.002, 8)),
-            this.material('fold-seam', { color: '#25201b', transparent: true, opacity: 0.5 }),
+            this.assets.geometry('fold-seam', () => new THREE.BoxGeometry(0.012, 0.002, 8)),
+            this.assets.material('fold-seam', { color: '#25201b', transparent: true, opacity: 0.5 }),
         );
         seam.position.y = 0.241;
         this.board.add(seam);
@@ -314,7 +281,7 @@ export class RealisticBoard3D {
 
     private tileTexture(color: PieceColor, symbolMode: boolean): THREE.CanvasTexture {
         const key = symbolMode ? `tile-character-${color}` : `tile-color-${color}`;
-        return this.texture(key, 256, 256, ctx => {
+        return this.assets.texture(key, 256, 256, ctx => {
             ctx.fillStyle = REALISTIC_COLORS[color];
             ctx.fillRect(0, 0, 256, 256);
             const sheen = ctx.createLinearGradient(0, 0, 256, 256);
@@ -329,123 +296,24 @@ export class RealisticBoard3D {
             ctx.lineWidth = 1;
             ctx.strokeRect(1, 1, 254, 254);
             if (symbolMode) {
-                this.paintMark(ctx, color, 8, 8, 74, '#eadfc2');
+                paintMark(ctx, color, 8, 8, 74, '#eadfc2');
                 ctx.save();
                 ctx.translate(256, 256);
                 ctx.rotate(Math.PI);
-                this.paintMark(ctx, color, 8, 8, 74, '#eadfc2');
+                paintMark(ctx, color, 8, 8, 74, '#eadfc2');
                 ctx.restore();
             }
         });
     }
 
-    private paintMark(ctx: CanvasRenderingContext2D, color: PieceColor, x: number, y: number, size: number, ink: string): void {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(size / CHARACTER_VIEWBOX, size / CHARACTER_VIEWBOX);
-        ctx.fillStyle = ink;
-        ctx.fill(new Path2D(COLOR_CHARACTER_PATHS[color]));
-        ctx.restore();
-    }
-
-    private makeTower(piece: Piece): THREE.Group {
-        const group = new THREE.Group();
-        const ivory = piece.player === 'white';
-        const masonry = this.texture(`masonry-${piece.player}`, 256, 64, ctx => {
-            ctx.fillStyle = ivory ? '#e7e1d4' : '#272825';
-            ctx.fillRect(0, 0, 256, 64);
-            ctx.strokeStyle = ivory ? '#9c988e' : '#10110f';
-            ctx.lineWidth = 1.6;
-            for (let x = 0; x < 256; x += 32) {
-                ctx.beginPath(); ctx.moveTo(x, 2); ctx.lineTo(x, 62); ctx.stroke();
-            }
-            ctx.strokeStyle = ivory ? '#faf6ea' : '#51534c';
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(256, 5); ctx.stroke();
-            ctx.fillStyle = ivory ? 'rgba(90,84,72,0.11)' : 'rgba(205,201,180,0.08)';
-            for (let i = 0; i < 120; i++) {
-                ctx.fillRect((i * 71) % 256, (i * 29) % 64, 1, 1);
-            }
-        });
-        const stone = this.material(`stone-${piece.player}`, { map: masonry, roughness: ivory ? 0.76 : 0.49 });
-        const lip = this.material(`stone-lip-${piece.player}`, { color: ivory ? '#e5dfd0' : '#32332e', roughness: 0.58 });
-        for (let level = 0; level < 4; level++) {
-            const radius = 0.375 - level * 0.027;
-            const tier = new THREE.Mesh(
-                this.geometry(`tower-tier-${level}`, () => new THREE.CylinderGeometry(radius - 0.023, radius, 0.115, 8, 1, false, Math.PI / 8)),
-                stone,
-            );
-            tier.position.y = level * 0.111 + 0.0575;
-            tier.castShadow = true;
-            tier.receiveShadow = true;
-            group.add(tier);
-            const rim = new THREE.Mesh(
-                this.geometry(`tower-lip-${level}`, () => new THREE.CylinderGeometry(radius + 0.002, radius + 0.002, 0.017, 8, 1, false, Math.PI / 8)),
-                lip,
-            );
-            rim.position.y = level * 0.111 + 0.014;
-            rim.castShadow = true;
-            group.add(rim);
-        }
-        const topRing = new THREE.Mesh(
-            this.geometry('tower-crown-ring', () => new THREE.CylinderGeometry(0.278, 0.291, 0.043, 8, 1, false, Math.PI / 8)), lip,
-        );
-        topRing.position.y = 0.454;
-        topRing.castShadow = true;
-        group.add(topRing);
-        for (let i = 0; i < 8; i++) {
-            const angle = i * Math.PI / 4;
-            const battlement = new THREE.Mesh(this.geometry('battlement', () => new THREE.BoxGeometry(0.076, 0.102, 0.074)), stone);
-            battlement.position.set(Math.sin(angle) * 0.256, 0.506, Math.cos(angle) * 0.256);
-            battlement.rotation.y = angle;
-            battlement.castShadow = true;
-            group.add(battlement);
-        }
-        const labelTexture = this.texture(`tower-label-${piece.player}-${piece.color}-${piece.sumo}`, 256, 256, ctx => {
-            ctx.fillStyle = ivory ? '#ece6d7' : '#1e211f';
-            ctx.fillRect(0, 0, 256, 256);
-            ctx.strokeStyle = ivory ? '#b4aa93' : '#52544b';
-            ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.arc(128, 128, 118, 0, Math.PI * 2); ctx.stroke();
-            const printedInk = ivory ? new THREE.Color(REALISTIC_COLORS[piece.color]).multiplyScalar(0.62).getStyle() : REALISTIC_COLORS[piece.color];
-            this.paintMark(ctx, piece.color, 45, piece.sumo ? 27 : 45, 166, printedInk);
-            if (piece.sumo > 0) {
-                ctx.fillStyle = ivory ? '#443b29' : '#eedcbc';
-                ctx.font = 'bold 38px Georgia, serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(String(piece.sumo), 128, 217);
-            }
-        });
-        const label = new THREE.Mesh(
-            this.geometry('tower-label', () => new THREE.CircleGeometry(0.239, 48)),
-            this.material(`tower-label-${piece.player}-${piece.color}-${piece.sumo}`, { map: labelTexture, roughness: 0.78 }),
-        );
-        label.rotation.x = -Math.PI / 2;
-        label.rotation.z = ivory ? 0 : Math.PI;
-        label.position.y = 0.477;
-        group.add(label);
-        if (piece.sumo > 0) {
-            const sumoRing = new THREE.Mesh(
-                this.geometry('sumo-ring', () => new THREE.TorusGeometry(0.331, 0.018, 6, 8)),
-                this.material('sumo-metal', { color: '#b8a36b', roughness: 0.37, metalness: 0.65 }),
-            );
-            sumoRing.rotation.x = -Math.PI / 2;
-            sumoRing.rotation.z = Math.PI / 8;
-            sumoRing.position.y = 0.23;
-            group.add(sumoRing);
-        }
-        return group;
-    }
-
     private makeOutline(color: string, opacity: number): THREE.LineLoop {
-        const geometry = this.geometry('square-outline', () => new THREE.BufferGeometry().setFromPoints([
+        const geometry = this.assets.geometry('square-outline', () => new THREE.BufferGeometry().setFromPoints([
             new THREE.Vector3(-0.463, 0, -0.463), new THREE.Vector3(0.463, 0, -0.463),
             new THREE.Vector3(0.463, 0, 0.463), new THREE.Vector3(-0.463, 0, 0.463),
         ]));
         const key = `outline-${color}-${opacity}`;
-        if (!this.materials.has(key)) this.materials.set(key, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false }));
-        const outline = new THREE.LineLoop(geometry, this.materials.get(key) as THREE.LineBasicMaterial);
+        if (!this.assets.materials.has(key)) this.assets.materials.set(key, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false }));
+        const outline = new THREE.LineLoop(geometry, this.assets.materials.get(key) as THREE.LineBasicMaterial);
         outline.renderOrder = 2;
         return outline;
     }

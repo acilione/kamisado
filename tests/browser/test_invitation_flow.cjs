@@ -129,7 +129,7 @@ async function run() {
     ]);
     await guestPage.locator('#game-screen').waitFor({ state: 'visible' });
     assert.equal(new URL(guestPage.url()).origin, localOrigin, 'A pasted invitation must navigate to the advertised host');
-    await page.waitForFunction(() => document.getElementById('turn-indicator').textContent.startsWith('Turn:'));
+    await page.waitForFunction(() => document.getElementById('turn-indicator').textContent.includes('Black to move'));
     assert.equal(await page.locator('#board-container').isVisible(), true, 'the board appears when play starts');
     assert.equal(await page.locator('#invite-panel').evaluate(panel => panel.open), false, 'invitation must fold away when the opponent joins');
     await page.locator('#invite-title').click();
@@ -149,6 +149,10 @@ async function run() {
     await page.locator('.cell[data-r="1"][data-c="4"]').click();
     await guestPage.locator('.cell[data-r="1"][data-c="4"] .piece.black.yellow').waitFor();
     assert.equal(await page.locator('#invite-panel').evaluate(panel => panel.open), true, 'a later game update must preserve an explicitly expanded invitation');
+    const watcher = await browser.newPage();
+    await watcher.goto(invitation + '/');
+    await watcher.locator('.cell[data-r="1"][data-c="4"] .piece.black.yellow').waitFor();
+    await watcher.close();
     const invalid = await browser.newContext();
     const invalidPage = await invalid.newPage();
     const rejectedInvitations = [];

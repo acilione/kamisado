@@ -1,47 +1,65 @@
-// Connect to an Android debug WebView forwarded with adb; run with the app at its menu.
+// Exercise the installed APK through Android accessibility, including release builds.
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const fs = require('node:fs/promises');
-const { chromium } = require('playwright');
-
-(async () => {
-  const browser = await chromium.connectOverCDP(process.env.MOBILE_CDP_URL || 'http://127.0.0.1:9223', { noDefaults: true });
-  console.log('Connected to Android WebView.');
-  try {
-    const page = browser.contexts().flatMap(context => context.pages()).find(page => page.url().startsWith('https://localhost'));
-    assert.ok(page, 'Open the Kamisado debug app before running this check');
-    page.setDefaultTimeout(20000);
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.locator('#menu-screen').waitFor();
-    console.log('Native launcher is ready.');
-    await page.evaluate(() => {
-      window.nativeSearches = [];
-      const NativeWorker = Worker;
-      window.Worker = class extends NativeWorker {
-        constructor(...args) { super(...args); this.addEventListener('message', event => nativeSearches.push(event.data)); }
-      };
-    });
-    await page.locator('#ai-level').selectOption('10');
-    await page.locator('#color-mode').selectOption('black');
-    await page.locator('#play-computer-btn').click();
-    await page.locator('.cell[data-r="0"][data-c="0"]').click();
-    await page.locator('.cell[data-r="1"][data-c="0"]').click();
-    await page.waitForFunction(() => [...document.querySelectorAll('.piece.white')].some(piece => piece.parentElement.dataset.r !== '7'));
-    assert.ok(await page.evaluate(() => nativeSearches.some(result => result.move)), 'Native WebView runs the real offline AI worker');
-    console.log('Native AI worker returned a move.');
-    await page.locator('#game-symbol-mode').check();
-    assert.equal(await page.locator('#board .square-symbol').count(), 128);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    const output = path.resolve(__dirname, '../out/mobile-checks/android');
-    await fs.mkdir(output, { recursive: true });
-    await page.screenshot({ path: path.join(output, 'native-offline.png') });
-    await page.locator('#game-board-view').selectOption('realistic-3d');
-    await page.locator('#board-3d canvas:visible, #board:visible .realistic-tower').first().waitFor();
-    await page.screenshot({ path: path.join(output, 'native-3d.png') });
-    await page.locator('#leave-computer-btn').click();
-    await page.locator('#menu-screen').waitFor();
-    assert.deepEqual(errors, []);
-    console.log('Android WebView checks passed: native launcher, real level-10 AI worker, moves, symbols, 2D/3D, and ending the game.');
-  } finally { await browser.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+const { execFileSync } = require('node:child_process');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function adb(...args) {
+  const port = process.env.ANDROID_ADB_SERVER_PORT;
+  return execFileSync(process.env.ADB || 'adb', [...(port ? ['-P', port] : []), ...args],
+    { encoding: 'utf8', timeout: 20000, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
+}
+const activity = 'io.github.acilione.kamisado/.MainActivity';
+function nodes() {
+  const dump = adb('exec-out', 'uiautomator', 'dump', '/dev/tty');
+  return Array.from(dump.matchAll(/<node ([^>]+)>/g), ([, attributes]) =>
+    Object.fromEntries([...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])));
+}
+async function find(match, timeout = 12000) {
+  const deadline = Date.now() + timeout;
+  do {
+    const node = nodes().find(match);
+    if (node) return node;
+    await wait(200);
+  } while (Date.now() < deadline);
+  throw Error('Android control unavailable: ' + match);
+}
+function label(value) {
+  return node => node.text.trim() === value || node['content-desc'] === value;
+}
+function tap(node) {
+  const [l, t, r, b] = node.bounds.match(/\d+/g).map(Number);
+  adb('shell', 'input', 'tap', String((l + r) >> 1), String((t + b) >> 1));
+}
+async function choose(control, value) {
+  tap(await find(node => node['content-desc'] === control));
+  tap(await find(label(value)));
+}
+async function settings() {
+  if (!nodes().some(n => n['content-desc'] === 'Your side')) tap(await find(label('Expand match settings')));
+  await choose('Your side', 'Black');
+  await choose('Starting positions', 'Standard');
+  tap(await find(label('Collapse match settings')));
+}
+async function main() {
+  adb('shell', 'am', 'start', '-W', '-n', activity);
+  tap(await find(label('Computer')));
+  await settings();
+  tap(await find(n => label('Start game')(n) && n.enabled === 'true'));
+  const cell = address => n => n['content-desc'].startsWith(address + ',');
+  tap(await find(cell('A1')));
+  const target = await find(n => cell('A2')(n) && n['content-desc'].includes('legal destination'));
+  tap(target);
+  await find(n => cell('A2')(n) && n['content-desc'].includes('black'));
+  await find(n => n.text.startsWith('Your turn') && n.text.includes('Move'), 30000);
+  for (const option of ['Symbols', '3D view']) {
+    const before = await find(label(option));
+    tap(before);
+    assert.notEqual((await find(label(option))).checked, before.checked, option);
+  }
+  assert.ok((await find(cell('A2')))['content-desc'].includes('black'));
+  adb('shell', 'input', 'keyevent', '4');
+  tap(await find(n => n.text.toLowerCase() === 'leave'));
+  await find(label('Start game'));
+  console.log('Native Android passed: offline AI reply, legal destinations, accessible board, symbols, projection and exit.');
+}
+module.exports = { activity, adb, nodes, find, label, tap, choose, settings };
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

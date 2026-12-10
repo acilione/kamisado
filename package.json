@@ -8,6 +8,7 @@
   "scripts": {
     "build": "tsc && node build-client.js",
     "start": "node dist/server/index.js",
+    "web:standalone": "node scripts/build-mobile.cjs --web --release",
     "dev": "tsx watch src/server/index.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:unit": "tsx tests/unit/test_game_features.ts && tsx tests/unit/test_sumo.ts && tsx tests/unit/test_rules_comprehensive.ts && tsx tests/unit/test_ai_engine.ts && tsx tests/unit/test_ai_runner.ts && tsx tests/unit/test_timer.ts && tsx tests/unit/test_connectivity.ts && tsx tests/unit/test_tunnl_provider.ts && tsx tests/unit/test_invitation_url.ts && tsx tests/unit/test_peer_network.ts && tsx tests/unit/test_http_socket.ts && tsx tests/unit/test_turn_invitation.ts && tsx tests/unit/test_automatic_invitation.ts && node --test tests/unit/test_desktop_artifacts.cjs && tsx tests/unit/test_token_vault.ts && tsx tests/unit/test_server_lifecycle.ts && tsx tests/unit/test_hosting_controller.ts",
@@ -27,10 +28,10 @@
     "mobile:build": "node scripts/build-mobile.cjs",
     "mobile:build:release": "node scripts/build-mobile.cjs --release",
     "mobile:tunnel": "node scripts/build-android-tunnel.cjs && node scripts/build-tunnl.cjs --android",
-    "mobile:sync": "npm run mobile:build && cap sync",
-    "mobile:sync:release": "npm run mobile:build:release && cap sync",
-    "mobile:android": "npm run mobile:sync && cap open android",
-    "mobile:ios": "npm run mobile:sync && cap open ios",
+    "mobile:sync": "node scripts/build-mobile.cjs --sync",
+    "mobile:sync:release": "node scripts/build-mobile.cjs --sync --release",
+    "mobile:android": "npm run mobile:sync && node scripts/android-gradle.cjs",
+    "mobile:ios": "npm run mobile:sync && open mobile/ios/App/App.xcodeproj",
     "test:mobile": "npm run build && npm run mobile:build && node tests/browser/test_mobile.cjs",
     "test:mobile:release": "npm run build && npm run mobile:build:release && node tests/browser/test_mobile.cjs"
   },
@@ -56,12 +57,6 @@
     "npm": ">=11.20.0 <12"
   },
   "dependencies": {
-    "@capacitor/android": "8.5.2",
-    "@capacitor/app": "8.1.2",
-    "@capacitor/browser": "8.0.5",
-    "@capacitor/core": "8.5.2",
-    "@capacitor/ios": "8.5.2",
-    "@capacitor/share": "8.0.3",
     "@ngrok/ngrok": "^1.7.0",
     "electron-squirrel-startup": "^1.0.1",
     "express": "^4.18.2",
@@ -71,23 +66,23 @@
     "three": "^0.186.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.5.2",
     "@electron-forge/cli": "^8.0.1",
-    "@electron-forge/maker-deb": "^8.0.1",
-    "@electron-forge/maker-rpm": "^8.0.1",
-    "@electron-forge/maker-squirrel": "^8.0.1",
     "@electron-forge/maker-zip": "^8.0.1",
     "@types/electron-squirrel-startup": "^1.0.2",
     "@types/express": "^5.0.6",
     "@types/node": "^25.2.3",
     "@types/qrcode": "^1.5.6",
     "@types/three": "^0.186.0",
-    "electron": "41.10.7",
+    "electron": "45.6.1",
     "esbuild": "0.28.1",
     "peer": "1.0.2",
     "playwright": "^1.63.0",
     "socket.io-client": "^4.7.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "ws": "8.23.0",
+    "tar": "8.1.4"
   }
 }

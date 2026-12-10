@@ -123,8 +123,8 @@ export interface ServerToClientEvents {
   gameStateUpdate: (state: GameState) => void;
   gameEnded: (data: { reason: string; winner: PlayerColor | 'DRAW' }) => void;
   playerJoined: (data: { color: PlayerColor }) => void;
-  playerDisconnected: (data: { playerId: string; timeoutSeconds: number }) => void;
-  playerReconnected: (data: { color: PlayerColor; playerId: string }) => void;
+  playerDisconnected: (data: { color: PlayerColor; timeoutSeconds: number }) => void;
+  playerReconnected: (data: { color: PlayerColor }) => void;
   sessionTakenOver: () => void;
   lobbyExpired: () => void;
   roundTimerStart: (data: { endTime: number }) => void;

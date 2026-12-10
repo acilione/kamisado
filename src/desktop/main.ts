@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, net, safeStorage, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, protocol, safeStorage, shell, type IpcMainInvokeEvent } from 'electron';
 import squirrelStartup from 'electron-squirrel-startup';
 import path from 'path';
 import { pathToFileURL } from 'url';
@@ -15,6 +15,8 @@ import { normalizeGameInvitation } from '../shared/invitation-url.js';
 import { normalizePeerInvitation } from '../shared/peer-invitation.js';
 import { createMeteredCredential } from '../shared/turn-provider.js';
 
+const shellOrigin = 'kamisado-shell://desktop';
+protocol.registerSchemesAsPrivileged([{ scheme: 'kamisado-shell', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 const DEFAULT_DESKTOP_PORT = 32145;
 let controlWindow: BrowserWindow | null = null;
 let hosting: HostingController | null = null;
@@ -87,7 +89,7 @@ async function createControlWindow(): Promise<void> {
         controlWindow = null;
         app.quit();
     });
-    await window.loadFile(desktopAsset('index.html'));
+    await window.loadURL(shellOrigin + '/index.html');
 }
 
 function canUseSecureTokenStorage(): boolean {
@@ -98,7 +100,7 @@ function canUseSecureTokenStorage(): boolean {
 function requireTrustedShell(event: IpcMainInvokeEvent): HostingController {
     if (!hosting || !controlWindow || event.sender !== controlWindow.webContents ||
         event.senderFrame !== controlWindow.webContents.mainFrame ||
-        event.senderFrame.url !== pathToFileURL(desktopAsset('index.html')).href) {
+        event.senderFrame.url !== shellOrigin + '/index.html') {
         throw new Error('This action is only available in the Kamisado desktop window.');
     }
     return hosting;
@@ -196,6 +198,13 @@ if (windowsNetworkPath) {
                 }, (url, options) => net.fetch(url, options)),
             }),
             startServer, setPublicOrigin, port: requestedPort(), vault, savedToken,
+        });
+        protocol.handle('kamisado-shell', request => {
+            const url = new URL(request.url);
+            if (url.host !== 'desktop' || !['/index.html', '/style.css', '/renderer.js'].includes(url.pathname)) {
+                return new Response(null, { status: 404 });
+            }
+            return net.fetch(pathToFileURL(desktopAsset(url.pathname.slice(1))).href);
         });
         registerIpcHandlers();
         await createControlWindow();

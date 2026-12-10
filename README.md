@@ -25,7 +25,11 @@ Desktop builds run without installation. Extract the whole ZIP and keep its file
 
 ## Mobile
 
-Android and iOS apps use the same game code through Capacitor. They share offline computer play. Android can host tunnl.gg and Cloudflare browser invitations; iOS retains legacy P2P hosting and can join tunnel invitations in Safari. Android test builds use an APK; iPhone installation requires a signed Xcode build until a TestFlight or App Store release is available. See the [mobile guide](docs/mobile.md) for installation, building, and current limitations.
+Android uses native controls and a Canvas board. It shares the TypeScript rules and all ten computer levels with the website. An Android host can send a tunnl.gg or Cloudflare invitation that opens in a friend's browser. iPhone uses the web board in a UIKit app and can host a WebRTC game. The mobile guide covers APK installation and Xcode signing. [Android and iPhone guide](docs/mobile.md)
+
+## Browser edition
+
+For the local multiplayer server, run `npm ci`, `npm run build` and `npm start`. Open the address printed in the terminal. For a static website, run `npm ci` and `npm run web:standalone`. Serve the contents of `out/web/` from any HTTPS static host or from localhost. The static edition plays computer matches in the browser and supports WebRTC invitations between players. Opening the HTML directly as a file does not supply the browser origin required for multiplayer.
 
 ## Ways to play
 
@@ -151,8 +155,6 @@ For an Intel Mac, replace `arm64` with `x64`. The app and ZIP are in `out/releas
 
 Install Android Studio, **JDK 21**, Android SDK Platform **36**, Build Tools **36.0.0**, and Platform Tools. Set `JAVA_HOME` to your JDK directory and `ANDROID_HOME` to your SDK directory. Use a checkout and SDK on the same operating system.
 
-To compile and run through Android Studio:
-
 For Cloudflare and tunnl.gg hosting, first install **Go 1.26+** and **Android NDK 26.1+**, then build the bundled connectors once:
 
 ```powershell
@@ -166,15 +168,15 @@ npm run mobile:tunnel
 ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125" npm run mobile:tunnel
 ```
 
-Then open the native project:
+Build the debug APK from the repository root.
 
 ```sh
 npm run mobile:android
 ```
 
-This builds the shared game assets, synchronizes the native project, and opens Android Studio. Select a connected phone or emulator and press **Run**. For a physical phone, enable USB debugging and accept the authorization prompt.
+This command bundles the shared engine and runs Gradle. To launch from Android Studio, open the `mobile/android` directory, select a device, and press **Run**. For a physical phone, enable USB debugging and accept the authorization prompt.
 
-To build a debug APK from the terminal instead:
+The equivalent steps for building the assets and APK separately are below.
 
 ```powershell
 # Windows PowerShell
@@ -224,7 +226,7 @@ Use a Mac with **Xcode 26 or newer** and its command-line tools. Build the share
 npm run mobile:ios
 ```
 
-In Xcode, select the **App** scheme and a simulator or connected iPhone, then press **Run**. For a physical iPhone, choose your signing team under **Signing & Capabilities**. The project uses Swift Package Manager; CocoaPods is not needed.
+In Xcode, select the **App** scheme and a simulator or connected iPhone, then press **Run**. For a physical iPhone, choose your signing team under **Signing & Capabilities**. The project builds with UIKit and WebKit from the iOS SDK.
 
 For a terminal build, start one iOS simulator in Xcode, then run:
 

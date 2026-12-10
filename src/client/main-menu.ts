@@ -8,7 +8,7 @@ export function installMainMenu(initial: PlayMode, peerGuest: boolean): { select
     const title = document.getElementById('play-mode-title')!;
     const description = document.getElementById('play-mode-description')!;
     const copy: Record<PlayMode, [string, string]> = {
-        computer: ['Play the computer', 'Choose a difficulty, set up your match, and play.'],
+        computer: ['Play the computer', 'Choose your opponent’s strength.'],
         host: ['Play with a friend', 'Set up the match, then share your invitation.'],
         join: ['Join your friend', 'Open an invitation link or enter it below. Your host chooses the match settings.'],
     };

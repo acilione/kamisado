@@ -12,18 +12,22 @@ async function run() {
   const browser = await chromium.launch({ headless: true });
   try {
     const parent = await browser.newPage();
-    await parent.setContent(`<iframe src="${origin}/?hosting=tunnel" style="width:100%;height:850px"></iframe>`);
-    await parent.evaluate(() => {
-      window.requests = [];
-      window.fail = true;
-      addEventListener('message', event => {
-        if (event.data?.type !== 'kamisado:start-tunnel') return;
-        requests.push(event.data.request);
-        event.source.postMessage({ type: 'kamisado:tunnel-result', requestId: event.data.requestId,
-          success: !window.fail, message: 'tunnl.gg is temporarily unavailable.', origin: 'https://private-match.tunnl.gg' }, event.origin);
-      });
+    const outsider = await browser.newPage();
+    const response = await outsider.request.get(origin + '/?hosting=tunnel');
+    assert.match(response.headers()['content-security-policy'], /frame-ancestors kamisado-shell:\/\/desktop/);
+    await outsider.setContent(`<iframe src="${origin}/?hosting=tunnel"></iframe>`);
+    assert.equal(await outsider.frameLocator('iframe').locator('#tunnel-token').count(), 0, 'Arbitrary pages cannot embed the credential form');
+    await outsider.close();
+    await parent.addInitScript(() => {
+      window.requests = []; window.fail = true;
+      window.__KAMISADO_START_TUNNEL__ = async request => {
+        requests.push(request);
+        if (window.fail) throw new Error('tunnl.gg is temporarily unavailable.');
+        return 'https://private-match.tunnl.gg';
+      };
     });
-    const host = parent.frameLocator('iframe');
+    await parent.goto(origin + '/?hosting=tunnel');
+    const host = parent;
     await host.locator('#create-btn').waitFor();
     assert.equal(await host.locator('#tunnel-provider').inputValue(), 'tunnl', 'New games default to tunnl.gg');
     assert.match(await host.locator('#tunnel-selection').textContent(), /tunnl.gg/);
@@ -48,23 +52,17 @@ async function run() {
     await guest.locator('.cell[data-r="1"][data-c="0"] .piece').waitFor();
     // A second host uses the same settings panel for ngrok, with credentials sent only to its shell.
     const ngrokParent = await browser.newPage();
-    await ngrokParent.setContent(`<iframe src="${origin}/?hosting=tunnel" style="width:100%;height:850px"></iframe>`);
-    await ngrokParent.evaluate(() => {
+    await ngrokParent.addInitScript(() => {
       window.requests = [];
-      addEventListener('message', event => {
-        if (event.data?.type !== 'kamisado:start-tunnel') return;
-        requests.push(event.data.request);
-        event.source.postMessage({ type: 'kamisado:tunnel-result', requestId: event.data.requestId, success: true,
-          origin: 'https://host.ngrok-free.app' }, event.origin);
-      });
+      window.__KAMISADO_START_TUNNEL__ = async request => { requests.push(request); return 'https://host.ngrok-free.app'; };
     });
-    const ngrok = ngrokParent.frameLocator('iframe');
+    await ngrokParent.goto(origin + '/?hosting=tunnel');
+    const ngrok = ngrokParent;
     await ngrok.locator('#tunnel-options summary').click();
     await ngrok.locator('#tunnel-provider').selectOption('ngrok');
     assert.match(await ngrok.locator('#tunnel-selection').textContent(), /ngrok/);
     await ngrokParent.setViewportSize({ width: 390, height: 844 });
-    await ngrokParent.locator('iframe').evaluate(element => { element.style.width = '100%'; element.style.border = '0'; });
-    const settingsFrame = ngrokParent.frames().find(frame => frame !== ngrokParent.mainFrame());
+    const settingsFrame = ngrokParent.mainFrame();
     assert.equal(await settingsFrame.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Connection settings fit a phone screen');
     await ngrok.locator('#tunnel-options').screenshot({ path: path.join(screenshots, 'mobile-ngrok.png') });
     await ngrok.locator('#tunnel-provider').selectOption('cloudflare');

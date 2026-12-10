@@ -1,10 +1,5 @@
 package io.github.acilione.kamisado;
 
-import com.getcapacitor.JSObject;
-import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.CapacitorPlugin;
 import fi.iki.elonen.NanoHTTPD;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,8 +10,25 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 
 /** Only transport and static files live here. TypeScript remains the game authority. */
-@CapacitorPlugin(name = "GameTunnel")
-public class GameTunnelPlugin extends Plugin {
+final class GameTunnel {
+    interface Listener {
+        void event(String name, JSONObject payload);
+        void started(String origin);
+        void failed(String reason);
+    }
+    private final android.content.Context context;
+    private final Listener listener;
+    GameTunnel(android.content.Context context, Listener listener) {
+        this.context = context.getApplicationContext();
+        this.listener = listener;
+    }
+    private static JSONObject fields(Object... pairs) {
+        JSONObject data = new JSONObject();
+        try {
+            for (int i = 0; i < pairs.length; i += 2) data.put((String) pairs[i], pairs[i + 1]);
+        } catch (org.json.JSONException e) { throw new IllegalArgumentException(e); }
+        return data;
+    }
     private static boolean isAlive(Process process) {
         if (process == null) return false;
         try { process.exitValue(); return false; }
@@ -25,6 +37,7 @@ public class GameTunnelPlugin extends Plugin {
     private final ExecutorService lifecycle = Executors.newSingleThreadExecutor();
     private final ConcurrentHashMap<String, Guest> guests = new ConcurrentHashMap<>();
     private volatile Process connector;
+    private boolean destroyed;
     private BridgeServer server;
     private volatile String origin;
     private volatile boolean serving;
@@ -41,32 +54,35 @@ public class GameTunnelPlugin extends Plugin {
         boolean polling;
     }
 
-    @PluginMethod public void start(PluginCall call) {
-        final String mode = call.getString("mode", "tunnl");
+    void start(String mode) {
         lifecycle.execute(() -> {
             try {
                 if (!mode.equals("cloudflare") && !mode.equals("tunnl")) throw new IOException("On Android, choose Cloudflare or tunnl.gg. ngrok hosting is desktop-only.");
                 if (android.os.Build.VERSION.SDK_INT < 29) throw new IOException("Internet hosting requires Android 10 or newer. You can still join invitations in your browser and play offline.");
                 if (isAlive(connector) && mode.equals(provider) && origin != null) {
-                    call.resolve(new JSObject().put("origin", origin)); return;
+                    listener.started(origin); return;
                 }
                 stopInternal();
                 diagnostic = mode.equals("tunnl") ? "tunnl.gg did not connect in time. Check your network or choose Cloudflare." : "Cloudflare did not register the tunnel in time. Try again.";
-                File binary = new File(getContext().getApplicationInfo().nativeLibraryDir, mode.equals("tunnl") ? "libtunnl.so" : "libcloudflared.so");
+                File binary = new File(context.getApplicationInfo().nativeLibraryDir, mode.equals("tunnl") ? "libtunnl.so" : "libcloudflared.so");
                 if (!binary.isFile()) throw new IOException("This APK is missing the selected connector for this processor. Install the full Android build.");
                 server = new BridgeServer();
                 server.start(35000, true);
-                File config = new File(getContext().getCacheDir(), "quick-tunnel.yml");
+                File config = new File(context.getCacheDir(), "quick-tunnel.yml");
                 try (FileOutputStream stream = new FileOutputStream(config)) { stream.write("{}\n".getBytes(StandardCharsets.UTF_8)); }
                 String local = "http://127.0.0.1:" + server.getListeningPort();
                 List<String> args = mode.equals("tunnl")
-                    ? Arrays.asList(binary.getAbsolutePath(), "--port", String.valueOf(server.getListeningPort()), "--state", new File(getContext().getFilesDir(), "tunnl").getAbsolutePath())
+                    ? Arrays.asList(binary.getAbsolutePath(), "--port", String.valueOf(server.getListeningPort()), "--state", new File(context.getFilesDir(), "tunnl").getAbsolutePath())
                     : Arrays.asList(binary.getAbsolutePath(), "tunnel", "--config", config.getAbsolutePath(), "--no-autoupdate", "--protocol", "http2", "--url", local);
                 ProcessBuilder builder = new ProcessBuilder(args).redirectErrorStream(true);
-                builder.environment().put("HOME", getContext().getFilesDir().getAbsolutePath());
+                builder.environment().put("HOME", context.getFilesDir().getAbsolutePath());
                 dns = new AndroidDnsProxy();
                 builder.environment().put("KAMISADO_DNS_PROXY", dns.address());
-                final Process process = connector = builder.start();
+                final Process process;
+                synchronized (this) {
+                    if (destroyed) throw new IOException("Lobby closed.");
+                    process = connector = builder.start();
+                }
                 provider = mode;
                 CompletableFuture<String> ready = new CompletableFuture<>();
                 new Thread(() -> readConnector(process, ready), "kamisado-tunnel-output").start();
@@ -80,12 +96,12 @@ public class GameTunnelPlugin extends Plugin {
                     long now = System.currentTimeMillis();
                     guests.forEach((id, guest) -> { if (now - guest.lastPoll > 60000) closeGuest(id); });
                 }, 30, 30, TimeUnit.SECONDS);
-                call.resolve(new JSObject().put("origin", origin));
+                listener.started(origin);
             } catch (Exception error) {
                 stopInternal();
                 Throwable cause = error instanceof ExecutionException ? error.getCause() : error;
                 String message = cause instanceof IOException ? cause.getMessage() : diagnostic;
-                call.reject(message);
+                listener.failed(message);
             }
         });
     }
@@ -100,11 +116,11 @@ public class GameTunnelPlugin extends Plugin {
             while ((line = reader.readLine()) != null) {
                 if (tunnl) {
                     if (line.startsWith("ERROR ")) diagnostic = line.substring(6);
-                    if (line.equals("RECONNECTING") && connector == process && serving) notifyListeners("status", new JSObject().put("reconnecting", true));
+                    if (line.equals("RECONNECTING") && connector == process && serving) listener.event("status", fields("reconnecting", true));
                     Matcher invitation = pattern.matcher(line);
                     if (invitation.matches()) {
                         ready.complete(invitation.group(1));
-                        if (connector == process && serving) notifyListeners("status", new JSObject().put("reconnecting", false));
+                        if (connector == process && serving) listener.event("status", fields("reconnecting", false));
                     }
                     continue;
                 }
@@ -124,27 +140,23 @@ public class GameTunnelPlugin extends Plugin {
         if (connector == process) {
             boolean wasReady = serving;
             origin = null;
-            if (wasReady) notifyListeners("stopped", new JSObject());
-            if (!lifecycle.isShutdown()) lifecycle.execute(() -> { if (connector == process) stopInternal(); });
+            if (wasReady) listener.event("stopped", new JSONObject());
+            synchronized (this) {
+                if (!destroyed) lifecycle.execute(() -> { if (connector == process) stopInternal(); });
+            }
         }
     }
 
-    @PluginMethod public void send(PluginCall call) {
-        Guest guest = guests.get(call.getString("session", ""));
-        JSObject frame = call.getObject("frame");
-        if (guest != null && frame != null && !guest.output.offer(frame)) closeGuest(call.getString("session"));
-        call.resolve();
-    }
-
-    @PluginMethod public void stop(PluginCall call) {
-        lifecycle.execute(() -> { stopInternal(); call.resolve(); });
+    void send(String id, JSONObject frame) {
+        Guest guest = guests.get(id);
+        if (guest != null && !guest.output.offer(frame)) closeGuest(id);
     }
 
     private void closeGuest(String id) {
         Guest guest = guests.remove(id);
         if (guest != null) {
             guest.output.offer(new JSONObject());
-            notifyListeners("request", new JSObject().put("session", id).put("action", "close"));
+            listener.event("request", fields("session", id, "action", "close"));
         }
     }
 
@@ -166,7 +178,11 @@ public class GameTunnelPlugin extends Plugin {
         if (server != null) { server.stop(); server = null; }
     }
 
-    @Override protected void handleOnDestroy() {
+    synchronized void destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        serving = false;
+        if (connector != null) connector.destroy();
         lifecycle.execute(this::stopInternal);
         lifecycle.shutdown();
     }
@@ -194,6 +210,7 @@ public class GameTunnelPlugin extends Plugin {
             Response response = newFixedLengthResponse(status, "application/json", body);
             response.addHeader("Cache-Control", "no-store");
             response.addHeader("X-Content-Type-Options", "nosniff");
+            response.addHeader("Content-Security-Policy", "frame-ancestors 'none'");
             return response;
         }
 
@@ -216,7 +233,7 @@ public class GameTunnelPlugin extends Plugin {
                             if (guests.size() >= 8) return json(Response.Status.SERVICE_UNAVAILABLE, "{}");
                             String id = UUID.randomUUID().toString();
                             guests.put(id, new Guest());
-                            notifyListeners("request", new JSObject().put("session", id).put("action", "connect"));
+                            listener.event("request", fields("session", id, "action", "connect"));
                             return json(Response.Status.OK, new JSONObject().put("session", id).toString());
                         }
                     }
@@ -247,7 +264,7 @@ public class GameTunnelPlugin extends Plugin {
                         }
                         JSONObject frame = body.optJSONObject("frame");
                         if (frame == null) return json(Response.Status.BAD_REQUEST, "{}");
-                        notifyListeners("request", new JSObject().put("session", id).put("action", "send").put("frame", frame));
+                        listener.event("request", fields("session", id, "action", "send", "frame", frame));
                         return json(Response.Status.OK, "{}");
                     }
                     if (route.equals("/bridge/close")) { closeGuest(id); return json(Response.Status.OK, "{}"); }
@@ -255,11 +272,12 @@ public class GameTunnelPlugin extends Plugin {
                 }
                 if (request.getMethod() != Method.GET && request.getMethod() != Method.HEAD) return json(Response.Status.METHOD_NOT_ALLOWED, "{}");
                 String file = (route.equals("/") || route.matches("/game/[a-f0-9]{12}/?")) ? "index.html" : route.substring(1);
-                if (!Set.of("index.html", "guest.js", "style.css", "realistic.css").contains(file)) return json(Response.Status.NOT_FOUND, "{}");
+                if (!Arrays.asList("index.html", "guest.js", "style.css", "realistic.css").contains(file)) return json(Response.Status.NOT_FOUND, "{}");
                 String mime = file.endsWith(".js") ? "application/javascript" : file.endsWith(".css") ? "text/css" : "text/html";
-                InputStream stream = getContext().getAssets().open("tunnel/" + file);
+                InputStream stream = context.getAssets().open("tunnel/" + file);
                 Response response = newChunkedResponse(Response.Status.OK, mime, stream);
                 response.addHeader("X-Content-Type-Options", "nosniff");
+                response.addHeader("Content-Security-Policy", "frame-ancestors 'none'");
                 response.addHeader("Referrer-Policy", "no-referrer");
                 response.addHeader("Cache-Control", file.equals("index.html") ? "no-store" : "public, max-age=3600");
                 return response;

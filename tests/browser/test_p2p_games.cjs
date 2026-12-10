@@ -140,7 +140,7 @@ async function run() {
     await host.locator('#peer-connect').click();
     await guest.locator('#game-screen').waitFor();
     await Promise.all([host, guest].map(page => page.waitForFunction(() =>
-      document.getElementById('turn-indicator').textContent.includes('Turn: BLACK'))));
+      document.getElementById('turn-indicator').textContent.includes('Black to move'))));
     assert.equal(await guest.locator('#invite-panel').isVisible(), false);
     assert.equal(await host.locator('#peer-panel').getAttribute('open'), null, 'Connected games should collapse the setup codes');
     assert.equal(await guest.locator('#peer-panel').getAttribute('open'), null);
@@ -149,10 +149,10 @@ async function run() {
 
     await move(host, 0, 0, 1, 0); // Red destination forces the guest's red tower.
     await guest.locator(cell(1, 0) + ' .piece.black.orange').waitFor();
-    assert.match(await guest.locator('#turn-indicator').textContent(), /WHITE.*RED/);
+    assert.match(await guest.locator('#turn-indicator').textContent(), /White to move.*Move the red tower/);
     await move(guest, 7, 2, 6, 2); // Yellow destination forces the host's yellow tower.
     await host.locator(cell(6, 2) + ' .piece.white.red').waitFor();
-    assert.match(await host.locator('#turn-indicator').textContent(), /BLACK.*YELLOW/);
+    assert.match(await host.locator('#turn-indicator').textContent(), /Black to move.*Move the yellow tower/);
     await move(host, 0, 4, 1, 4);
     await guest.locator(cell(1, 4) + ' .piece.black.yellow').waitFor();
     await move(guest, 7, 6, 6, 6);
@@ -205,7 +205,7 @@ async function run() {
     await host.locator('#peer-incoming').fill(await guest.locator('#peer-outgoing').inputValue());
     await host.locator('#peer-connect').click();
     await guest.waitForFunction(roomPath => location.pathname === roomPath
-      && document.getElementById('turn-indicator').textContent.includes('Turn: BLACK'), restartedRoomPath);
+      && document.getElementById('turn-indicator').textContent.includes('Black to move'), restartedRoomPath);
     assert.equal(await guest.evaluate(() => window.__sameGuestDocument), true, 'Rejoining must work without reloading the guest page');
     assert.equal(new URL(guest.url()).origin, origin, 'The guest document stays on its original local server origin');
     assert.equal(await guest.locator('#connection-notice').isVisible(), false);

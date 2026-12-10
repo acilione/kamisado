@@ -2,7 +2,7 @@
 
 Internet hosting uses the existing desktop server. tunnl.gg is the default and uses the bundled connector in `native/tunnl/`. Cloudflare is an alternative; `src/desktop/connectivity/cloudflare-provider.ts` downloads and verifies its pinned connector on first use. ngrok uses its SDK. None requires a signaling server operated by the maintainer.
 
-Android adds a native transport bridge and bundled Cloudflare and tunnl.gg connectors. Before making a full APK, run `npm run mobile:tunnel` with Go 1.26+ on PATH and `ANDROID_NDK_HOME` pointing to NDK 26.1+. See [Android build commands](mobile.md#android-build). Changing game rules or rendering still means editing the shared TypeScript, not the Java bridge.
+Android owns its controls, board drawing, touch gestures and screen-reader labels in Java. Edit the shared TypeScript for game rules, legal moves or AI. To include Internet hosting in an APK, build the bundled Cloudflare and tunnl.gg connectors first. [Android build commands](mobile.md#android-build)
 
 Tunnel checks after building:
 
@@ -12,7 +12,7 @@ node tests/browser/test_tunnel_host.cjs
 node scripts/test-tunnel-live.cjs
 ```
 
-For an unlocked Android test phone with its WebView forwarded to port 9223, `node scripts/test-mobile-tunnel-native.cjs` creates a real phone-hosted invitation, joins in a desktop browser, exchanges moves, reloads the guest, and checks that native host assets are not served publicly. This check needs Internet access and Playwright Chromium. `PLAYWRIGHT_CHROMIUM_EXECUTABLE` can select an existing Chromium browser.
+On an unlocked test device, run `node scripts/test-mobile-native.cjs` to exercise the installed Android UI through ADB. For a live tunnel check, run `node scripts/test-mobile-tunnel-native.cjs` from the main menu. It creates a public invitation, joins with Playwright Chromium, exchanges moves and reloads the guest. `ANDROID_SERIAL` selects a device. On a network that filters public tunnel domains, set `ANDROID_TUNNEL_LOCAL_CHECK=1` to test the Android listener over ADB. This also checks guest reconnection and that cancelling a second lobby stops the connector.
 
 For installation and play instructions, see the [README](../README.md) and [player guide](player-guide.md). This guide covers building, testing, and packaging from source.
 
@@ -81,6 +81,7 @@ Run the connector tests from `native/tunnl/` with `go test ./...`. For an option
 | `npm run desktop:package` | Builds an unpacked application under `out/Kamisado-<platform>-<arch>/`. |
 | `npm run desktop:make` | Packages the application and creates a portable ZIP under `out/make/zip/`. |
 | `npm run release:desktop` | Collects the portable build, ZIP, guide, and checksums into `out/release/<platform>-desktop/`. |
+| `npm run web:standalone` | Creates a self-contained website in `out/web/`, including the offline AI worker. |
 | `npm run release:android` | Collects the debug APK and instructions into `out/release/Android/`. |
 | `npm run mobile:sync:release` | Minifies the shared UI, AI worker, guest UI and CSS, then syncs the native projects. |
 | `npm run release:android:signed` | Collects an existing signed release APK and instructions into `out/release/Android/`. |
@@ -128,7 +129,7 @@ If npm needs to compile a native dependency, install Apple's Command Line Tools 
 
 ## Mobile applications
 
-Android and iOS use Capacitor with the existing game UI, match controller, and AI. Run `npm run mobile:sync` to bundle the mobile app and copy it into both native projects. `npm run mobile:android` and `npm run mobile:ios` open the platform IDE. See [Mobile](mobile.md) for SDK requirements, APK and iOS builds, installation, and the source layout.
+Run `npm run mobile:sync` after editing the shared engine or the web client. `npm run mobile:android` assembles the Android debug APK. `npm run mobile:ios` opens the iOS project in Xcode. [Mobile build guide](mobile.md)
 
 ## Tests
 
