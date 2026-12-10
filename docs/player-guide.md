@@ -6,21 +6,19 @@ Kamisado runs as a desktop app, with a browser option for guests in LAN games. A
 
 ## Get a build
 
-There are no published releases or public installer downloads yet. You can [build from source](../README.md#build-and-run-from-source) or ask the maintainer for a test build. If you receive packaged files, use the table below to choose the one for your computer. Filenames include the build's version number.
+Open the [latest Kamisado release](https://github.com/acilione/kamisado/releases/latest) and choose the file for your device under **Assets**.
 
 | Platform | File to choose |
 | --- | --- |
-| Windows, Intel or AMD 64-bit | `Windows-desktop/Kamisado-<version>-Windows-x64-portable.zip` |
-| Linux, Intel or AMD 64-bit | `Linux-desktop/Kamisado-<version>-Linux-x64-portable.zip` |
-| Android | `Kamisado-<version>-Android.apk` (release), or `Android-test.apk` for development |
+| Windows, Intel or AMD 64-bit | `Kamisado-<version>-Windows-x64-portable.zip` |
+| Linux, Intel or AMD 64-bit | `Kamisado-<version>-Linux-x64-portable.zip` |
+| Android | `Kamisado-<version>-Android.apk` (signed release) |
 | Mac with Apple silicon | `Kamisado-<version>-macOS-arm64-portable.zip`, if supplied by the maintainer |
 | Mac with an Intel processor | `Kamisado-<version>-macOS-x64-portable.zip`, if supplied by the maintainer |
 
 The automated release workflow currently builds **Windows x64 and Linux x64**. Mac builds are not included yet. `x64` and `amd64` both refer to 64-bit Intel/AMD computers; `arm64` is a different architecture.
 
-These platform folders are under `out/release/` in a local build. Each desktop folder also contains an unpacked `Kamisado/` directory ready to open. Desktop builds run without installation. `SHA256SUMS-*.txt` lists checksums for the archive and start guide. The **Source code** archives contain the project for developers, not an app you can open.
-
-The repository includes a **Desktop downloads** workflow for generating test packages. Its configuration does not mean a downloadable build has been produced or a release published.
+Desktop builds run without installation. The release includes SHA-256 checksums for all three downloads. If you build the game yourself, the platform folders under `out/release/` also contain an unpacked desktop app.
 
 ## Open and play
 

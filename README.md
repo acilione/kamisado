@@ -9,9 +9,9 @@ The game has realistic 2D and 3D boards, a symbol mode for players who have diff
 
 ## Get the game
 
-There are no published releases or public installer downloads yet. To run the game now, follow [Build and run from source](#build-and-run-from-source) below, or ask the maintainer for a test build.
+Download the signed Android APK or the portable Windows or Linux x64 ZIP from the [latest release](https://github.com/acilione/kamisado/releases/latest). Open the APK on your phone. On desktop, extract the whole ZIP and open **Kamisado.exe** on Windows or **Kamisado** on Linux.
 
-If you receive a packaged desktop build, it includes its runtime and does not require Node.js or development tools. The [player guide](docs/player-guide.md) explains how to open it and start a game. GitHub's **Source code** archives contain the project files and must be built before playing.
+The [player guide](docs/player-guide.md) covers the first launch and inviting a friend. Developers can [build and run from source](#build-and-run-from-source).
 
 Local builds are collected in `out/release/`:
 

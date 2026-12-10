@@ -6,7 +6,7 @@ Android has native menus, dialogs, sharing, and a touch- and keyboard-accessible
 
 ### Android
 
-Open `out/release/Android/` in a local build, or get a Kamisado `.apk` supplied by the maintainer. Transfer the APK to your phone and open it. Android may ask you to allow installation from the browser or file manager you used. After installation, open **Kamisado** from your apps.
+Download the signed `Kamisado-<version>-Android.apk` from the [latest release](https://github.com/acilione/kamisado/releases/latest) and open it on your phone. Android may ask you to allow installation from the browser or file manager you used. After installation, open **Kamisado** from your apps.
 
 After building, `npm run release:android` collects the APK, start guide, and checksums in `out/release/Android/`. Move an older `Android` output folder elsewhere before collecting another build.
 
